@@ -1,16 +1,29 @@
-FROM node:20-alpine AS builder
+FROM node:20-bookworm-slim AS builder
 
-RUN apk add --no-cache \
-    bash \
-    ca-certificates \
-    curl \
-    git \
-    g++ \
-    make \
-    python3 \
-    wget
+ARG RAILPACK_VERSION=v0.23.0
+ARG TARGETARCH
 
-RUN curl -sSL https://railpack.com/install.sh | sh -s -- --bin-dir /usr/local/bin
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      bash \
+      ca-certificates \
+      curl \
+      g++ \
+      git \
+      make \
+      python3 \
+      wget \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN case "${TARGETARCH}" in \
+      amd64) railpack_arch="x86_64" ;; \
+      arm64) railpack_arch="arm64" ;; \
+      *) echo "Unsupported architecture: ${TARGETARCH}" && exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/railpack.tar.gz "https://github.com/railwayapp/railpack/releases/download/${RAILPACK_VERSION}/railpack-${RAILPACK_VERSION}-${railpack_arch}-unknown-linux-musl.tar.gz" \
+    && tar -xzf /tmp/railpack.tar.gz -C /usr/local/bin railpack \
+    && chmod +x /usr/local/bin/railpack \
+    && rm /tmp/railpack.tar.gz
 
 WORKDIR /app
 
@@ -20,17 +33,22 @@ RUN npm ci
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
-FROM node:20-alpine AS runner
+FROM docker:27-cli AS dockercli
 
-RUN apk add --no-cache \
-    bash \
-    ca-certificates \
-    curl \
-    git \
-    wget
+FROM node:20-bookworm-slim AS runner
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+      bash \
+      ca-certificates \
+      curl \
+      git \
+      wget \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
+COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=builder /usr/local/bin/railpack /usr/local/bin/railpack
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
@@ -39,4 +57,3 @@ COPY --from=builder /app/package.json ./package.json
 EXPOSE 3000
 
 CMD ["node", "dist/index.js"]
-# API container build will be implemented in a later phase.

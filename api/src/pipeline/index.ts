@@ -41,7 +41,7 @@ export function createPipeline(dependencies: PipelineDependencies) {
         const repoPath = await cloneRepo(deploymentId, gitUrl, sse)
         await sse.broadcast(deploymentId, 'Repository cloned')
 
-        const imageTag = await buildImage(deploymentId, repoPath, sse)
+        const imageTag = await buildImage(deploymentId, repoPath, sse, config.buildkitHost)
         queries.updateDeploymentBuild(deploymentId, imageTag)
         queries.updateStatus(deploymentId, 'deploying')
         await sse.broadcast(deploymentId, `Image built: ${imageTag}`)

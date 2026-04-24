@@ -34,11 +34,16 @@ export async function buildImage(
   deploymentId: string,
   repoPath: string,
   sse: SSEManager,
+  buildkitHost: string,
 ): Promise<string> {
   const imageTag = `brimble-${deploymentId}`
   await sse.broadcast(deploymentId, `Building image ${imageTag}`)
 
   const child = spawn('railpack', ['build', '--name', imageTag, '--progress', 'plain', repoPath], {
+    env: {
+      ...process.env,
+      BUILDKIT_HOST: buildkitHost,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 

@@ -396,7 +396,7 @@ useQuery({
 ---
 
 ## Phase 10 — End-to-End Testing
-**Status:** ⬜ Not started
+**Status:** 🟨 In progress
 
 **Goal:** Boot the stack, deploy the sample app, verify it works.
 
@@ -413,7 +413,13 @@ useQuery({
 **Fix any issues found. Note them in completion notes.**
 
 **Completion notes:**
-<!-- Agent fills this in when done -->
+- `docker compose up --build` now starts the stack successfully with `buildkit`, `api`, `frontend`, and `caddy`
+- Verified `http://localhost` loads and `http://localhost/api/health` returns `200`
+- Verified `POST /api/deployments` works and that deployments move into `building`
+- Verified SSE log streaming returns live pipeline output during clone/build startup
+- Fixed one concrete infrastructure issue discovered during testing: Railpack requires `BUILDKIT_HOST`, so the stack now starts a dedicated `moby/buildkit` service and passes that env var into the API
+- Fixed the API runtime image so Docker CLI calls come from a copied `docker:cli` binary instead of a heavy `docker.io` package install
+- Stopped here because end-to-end deploy completion is currently blocked by very slow external downloads during clone and Railpack's `mise` bootstrap, which repeatedly exceeds the acceptable local verification window
 
 ---
 

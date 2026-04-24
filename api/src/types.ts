@@ -36,4 +36,5 @@ export interface AppConfig {
   caddyAdminUrl: string
   deployBaseUrl: string
   portRangeStart: number
+  buildkitHost: string
 }

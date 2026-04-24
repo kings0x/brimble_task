@@ -33,6 +33,7 @@ function readConfig(): AppConfig {
     caddyAdminUrl: process.env.CADDY_ADMIN_URL ?? 'http://caddy:2019',
     deployBaseUrl: process.env.DEPLOY_BASE_URL ?? 'http://localhost',
     portRangeStart: readNumberEnv(process.env.PORT_RANGE_START, 4000),
+    buildkitHost: process.env.BUILDKIT_HOST ?? 'docker-container://buildkit',
   }
 }
 
