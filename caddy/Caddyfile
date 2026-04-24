@@ -1,2 +1,15 @@
-# Phase 0 scaffold placeholder.
-# Static and dynamic routing rules will be implemented in Phase 6.
+{
+	admin :2019
+	auto_https off
+}
+
+:80 {
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
+
+	@frontend not path /api/* /app-*
+	handle @frontend {
+		reverse_proxy frontend:80
+	}
+}

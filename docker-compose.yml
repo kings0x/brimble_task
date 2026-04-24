@@ -1,2 +1,41 @@
-# Phase 0 scaffold placeholder.
-# Full service wiring will be implemented in Phase 6.
+services:
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      api:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "80:80"
+      - "2019:2019"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  api:
+    build:
+      context: ./api
+    environment:
+      PORT: "3000"
+      DB_PATH: /data/brimble.db
+      CADDY_ADMIN_URL: http://caddy:2019
+      DEPLOY_BASE_URL: http://localhost
+      PORT_RANGE_START: "4000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - api-data:/data
+
+  frontend:
+    build:
+      context: ./frontend
+
+volumes:
+  api-data:

@@ -242,7 +242,9 @@ data: {"line": "Step 1/5: Installing dependencies...", "ts": 1234567890}\n\n
 ---
 
 ## Phase 6 — Docker Compose and Caddy Config
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** chore(infra): wire docker compose, caddy, and container builds
 
 **Goal:** Full stack boots with one command. Healthcheck. Proper service dependencies.
 
@@ -301,8 +303,11 @@ volumes:
 - Docker Compose healthcheck: https://docs.docker.com/compose/compose-file/05-services/#healthcheck
 - Caddy admin API enabling: https://caddyserver.com/docs/api
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Added the real Caddyfile with the admin API enabled, `/api/*` prefix stripping, and a frontend route that leaves `/app-*` available for dynamic deployment routes
+- Implemented `docker-compose.yml` with the API healthcheck, Caddy `depends_on`, Docker socket mount, persistent SQLite volume, and Linux-safe `host.docker.internal` host mapping
+- Replaced the API and frontend placeholder Dockerfiles with buildable container images, and added the minimal frontend package/runtime scaffold needed for the frontend image to build
+- Validated the Compose file shape with `docker compose config`
 
 ---
 
