@@ -125,7 +125,9 @@ CREATE TABLE IF NOT EXISTS logs (
 ---
 
 ## Phase 3 — Infrastructure Libs
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** feat(api): add port allocation, docker wrappers, and sse manager
 
 **Goal:** Build the three lib files that the pipeline depends on. Nothing pipeline-specific yet — just clean utilities.
 
@@ -140,8 +142,11 @@ CREATE TABLE IF NOT EXISTS logs (
 - Docker CLI: `docker run --help`, `docker stop --help`
 - Node child_process: https://nodejs.org/api/child_process.html
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Implemented a reusable in-memory port allocator with release support in `api/src/lib/ports.ts`
+- Added the central Docker CLI wrapper in `api/src/lib/docker.ts` so container lifecycle calls stay in one place
+- Built the SSE manager in `api/src/lib/sse.ts` to register connections, broadcast log lines, and persist every line through the query layer
+- Re-ran the API TypeScript build after the utility layer changes to keep the backend compiling cleanly
 
 ---
 
