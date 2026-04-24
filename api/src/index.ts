@@ -4,6 +4,10 @@ import { Hono } from 'hono'
 import { createDatabaseClient } from './db/client.js'
 import { runMigrations } from './db/migrations.js'
 import { createQueries } from './db/queries.js'
+import { runContainer, removeContainer, stopContainer } from './lib/docker.js'
+import { createPortAllocator } from './lib/ports.js'
+import { createSSEManager } from './lib/sse.js'
+import { createPipeline } from './pipeline/index.js'
 import { createDeploymentsRouter } from './routes/deployments.js'
 import { createLogsRouter } from './routes/logs.js'
 import type { AppConfig } from './types.js'
@@ -36,6 +40,19 @@ const config = readConfig()
 const db = createDatabaseClient(config.dbPath)
 runMigrations(db)
 const queries = createQueries(db)
+const ports = createPortAllocator(config.portRangeStart)
+const sse = createSSEManager(queries)
+const pipeline = createPipeline({
+  config,
+  docker: {
+    runContainer,
+    stopContainer,
+    removeContainer,
+  },
+  ports,
+  queries,
+  sse,
+})
 
 const app = new Hono()
 
@@ -46,8 +63,20 @@ app.get('/health', (c) =>
   }),
 )
 
-app.route('/deployments', createDeploymentsRouter())
-app.route('/deployments', createLogsRouter())
+app.route(
+  '/deployments',
+  createDeploymentsRouter({
+    pipeline,
+    queries,
+  }),
+)
+app.route(
+  '/deployments',
+  createLogsRouter({
+    queries,
+    sse,
+  }),
+)
 
 serve({
   fetch: app.fetch,
@@ -59,4 +88,4 @@ export type AppContext = {
   queries: typeof queries
 }
 
-export { app, config, db, queries }
+export { app, config, db, pipeline, ports, queries, sse }

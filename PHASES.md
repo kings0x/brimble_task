@@ -212,7 +212,9 @@ Content-Type: application/json
 ---
 
 ## Phase 5 — API Routes
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** feat(api): wire deployment and log routes to the pipeline
 
 **Goal:** Wire the pipeline and DB to HTTP endpoints.
 
@@ -231,8 +233,11 @@ data: {"line": "Step 1/5: Installing dependencies...", "ts": 1234567890}\n\n
 
 **Docs:** https://hono.dev/docs/helpers/streaming
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Implemented `POST /deployments`, `GET /deployments`, and `GET /deployments/:id` with validation, DB persistence, and async pipeline kickoff
+- Wired `GET /deployments/:id/logs` to stream persisted log history first and then stay open for live SSE updates while a deployment is still running
+- Refactored `api/src/index.ts` to compose the port allocator, SSE manager, Docker wrapper, and pipeline into the mounted route layer
+- Rebuilt the API after wiring the real routes so the backend remains compiling cleanly
 
 ---
 
