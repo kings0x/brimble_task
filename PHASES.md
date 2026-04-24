@@ -151,7 +151,9 @@ CREATE TABLE IF NOT EXISTS logs (
 ---
 
 ## Phase 4 — Pipeline Core
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** feat(pipeline): implement clone, build, run, and caddy pipeline
 
 **Goal:** The full build pipeline — clone, build, run, register. Each step is its own file. The orchestrator owns status transitions.
 
@@ -201,8 +203,11 @@ Content-Type: application/json
 - Railpack CLI: https://railpack.com/docs/cli
 - Caddy Admin API: https://caddyserver.com/docs/api
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Implemented the clone, build, run, and Caddy registration steps as separate pipeline modules
+- Added live process output streaming for both git clone and Railpack builds so lines can flow into SSE as they happen
+- Built the pipeline orchestrator to own status transitions, persist image/port/url updates, and clean up containers or ports when a deployment fails mid-flight
+- Verified the backend still compiles after the full pipeline layer landed
 
 ---
 
