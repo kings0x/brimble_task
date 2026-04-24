@@ -374,7 +374,9 @@ useQuery({
 ---
 
 ## Phase 9 — README
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** docs(docs): write the evaluator-facing project readme
 
 **Goal:** Human-facing README that the evaluator reads. Explains architecture decisions, how to run, what you'd do with more time.
 
@@ -386,8 +388,10 @@ useQuery({
 - What's missing / what you'd add with more time
 - Rough time spent
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Replaced the placeholder README with a full evaluator-facing guide covering the project purpose, run flow, architecture, and technology choices
+- Documented how the deployment pipeline works, what the included sample app is for, and the main gaps or follow-up improvements
+- Added a rough time-spent note so the README reflects the decision-making context of the build
 
 ---
 
