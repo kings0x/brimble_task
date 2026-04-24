@@ -1,4 +1,4 @@
-import { access, writeFile } from 'node:fs/promises'
+import { access, readFile, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -13,6 +13,10 @@ import type { SSEManager } from '../lib/sse.js'
 
 const LOCAL_RAILPACK_CONFIG_FILE = '.brimble-railpack.json'
 const BUILD_RETRY_DELAYS_MS = [3_000, 8_000]
+const BUILD_OUTPUT_WARNING_MS = 20_000
+const BUILD_OUTPUT_TIMEOUT_MS = 180_000
+const NPM_INSTALL_COMMAND =
+  'sh -c \'npm ci --include=dev || (echo "npm ci failed because package-lock.json is out of sync; retrying with npm install" && npm install --include=dev)\''
 
 const NODE_DEPLOY_VARIABLES = {
   CI: 'true',
@@ -31,6 +35,21 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
+interface NodePackageManifest {
+  scripts?: Record<string, string>
+}
+
+async function readNodePackageManifest(
+  repoPath: string,
+): Promise<NodePackageManifest | null> {
+  try {
+    const packageJson = await readFile(join(repoPath, 'package.json'), 'utf8')
+    return JSON.parse(packageJson) as NodePackageManifest
+  } catch {
+    return null
+  }
+}
+
 async function writeNodeRailpackConfig(
   repoPath: string,
   builderImage: string,
@@ -42,6 +61,10 @@ async function writeNodeRailpackConfig(
   if (!hasPackageJson || !hasPackageLock) {
     return null
   }
+
+  const manifest = await readNodePackageManifest(repoPath)
+  const hasBuildScript = Boolean(manifest?.scripts?.build?.trim())
+  const startCommand = manifest?.scripts?.start?.trim() ? 'npm run start' : 'node .'
 
   const configPath = join(repoPath, LOCAL_RAILPACK_CONFIG_FILE)
   const config = {
@@ -75,7 +98,7 @@ async function writeNodeRailpackConfig(
           step: 'build',
         },
       ],
-      startCommand: 'npm run start',
+      startCommand,
       variables: NODE_DEPLOY_VARIABLES,
     },
     steps: {
@@ -110,7 +133,7 @@ async function writeNodeRailpackConfig(
             src: 'package.json',
           },
           {
-            cmd: 'npm ci',
+            cmd: NPM_INSTALL_COMMAND,
           },
         ],
         inputs: [
@@ -122,6 +145,16 @@ async function writeNodeRailpackConfig(
       },
       build: {
         caches: ['node-modules'],
+        commands: hasBuildScript
+          ? [
+              {
+                path: '/app/node_modules/.bin',
+              },
+              {
+                cmd: 'npm run build',
+              },
+            ]
+          : [],
         inputs: [
           {
             step: 'install',
@@ -145,6 +178,7 @@ async function streamProcessOutput(
   sse: SSEManager,
   stream: NodeJS.ReadableStream | null,
   outputLines: string[],
+  onLine: () => void,
 ): Promise<void> {
   if (!stream) {
     return
@@ -158,6 +192,7 @@ async function streamProcessOutput(
       return
     }
 
+    onLine()
     outputLines.push(line)
     linePromises.push(sse.broadcast(deploymentId, line))
   })
@@ -201,6 +236,8 @@ export async function buildImage(
 
   for (let attempt = 0; attempt <= BUILD_RETRY_DELAYS_MS.length; attempt += 1) {
     const outputLines: string[] = []
+    let lastOutputAt = Date.now()
+    let timeoutFailure: PipelineFailure | null = null
 
     if (attempt > 0) {
       await sse.broadcast(
@@ -221,8 +258,47 @@ export async function buildImage(
       },
     )
 
-    const stdoutPromise = streamProcessOutput(deploymentId, sse, child.stdout, outputLines)
-    const stderrPromise = streamProcessOutput(deploymentId, sse, child.stderr, outputLines)
+    const outputWatcher = setInterval(() => {
+      const quietMs = Date.now() - lastOutputAt
+
+      if (quietMs >= BUILD_OUTPUT_TIMEOUT_MS && !timeoutFailure) {
+        timeoutFailure = new PipelineFailure(
+          'Build stopped producing output for 180 seconds and was canceled. This usually means dependency installation or registry access is stalled.',
+          true,
+        )
+        child.kill('SIGTERM')
+        return
+      }
+
+      if (
+        quietMs >= BUILD_OUTPUT_WARNING_MS &&
+        quietMs % BUILD_OUTPUT_WARNING_MS < 1_000
+      ) {
+        void sse.broadcast(
+          deploymentId,
+          `Build still running with no new output for ${Math.floor(quietMs / 1000)}s...`,
+        )
+      }
+    }, 1_000)
+
+    const markOutput = () => {
+      lastOutputAt = Date.now()
+    }
+
+    const stdoutPromise = streamProcessOutput(
+      deploymentId,
+      sse,
+      child.stdout,
+      outputLines,
+      markOutput,
+    )
+    const stderrPromise = streamProcessOutput(
+      deploymentId,
+      sse,
+      child.stderr,
+      outputLines,
+      markOutput,
+    )
 
     const exitCode = await new Promise<number>((resolve, reject) => {
       child.once('error', reject)
@@ -237,6 +313,22 @@ export async function buildImage(
     })
 
     await Promise.all([stdoutPromise, stderrPromise])
+    clearInterval(outputWatcher)
+
+    if (timeoutFailure) {
+      const retryDelayMs = BUILD_RETRY_DELAYS_MS[attempt]
+
+      if (retryDelayMs === undefined) {
+        throw timeoutFailure
+      }
+
+      await sse.broadcast(
+        deploymentId,
+        `Build attempt ${attempt + 1} stalled. Retrying in ${retryDelayMs / 1000}s...`,
+      )
+      await wait(retryDelayMs)
+      continue
+    }
 
     if (exitCode === 0) {
       return imageTag

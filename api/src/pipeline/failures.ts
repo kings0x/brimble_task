@@ -38,6 +38,16 @@ const BUILD_UNSUPPORTED_PATTERNS = [
   'no start command',
 ]
 
+const BUILD_LOCKFILE_PATTERNS = [
+  'npm ci can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync',
+  'please update your lock file with `npm install` before continuing',
+  'please update your lock file with "npm install" before continuing',
+]
+
+const LOW_SIGNAL_DETAIL_PATTERNS = [
+  'unrecognized image format',
+]
+
 function normalizeLine(line: string): string {
   return line.trim().replace(/\s+/g, ' ')
 }
@@ -60,6 +70,14 @@ function getLastRelevantLine(lines: string[]): string | null {
     const normalized = normalizeLine(line)
 
     if (!normalized) {
+      continue
+    }
+
+    const lowerNormalized = normalized.toLowerCase()
+
+    if (
+      LOW_SIGNAL_DETAIL_PATTERNS.some((pattern) => lowerNormalized.includes(pattern))
+    ) {
       continue
     }
 
@@ -148,6 +166,16 @@ export function classifyBuildFailure(exitCode: number, outputLines: string[]): P
     return new PipelineFailure(
       appendLastDetail(
         'Railpack could not determine how to build this repository. Check that the repo has a supported runtime and a runnable start command.',
+        outputLines,
+      ),
+      false,
+    )
+  }
+
+  if (includesPattern(outputLines, BUILD_LOCKFILE_PATTERNS)) {
+    return new PipelineFailure(
+      appendLastDetail(
+        'Build failed because package.json and package-lock.json are out of sync. Run npm install in the repository, commit the updated lockfile, and deploy again.',
         outputLines,
       ),
       false,

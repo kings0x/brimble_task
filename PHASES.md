@@ -421,6 +421,8 @@ useQuery({
 - Fixed the slow and flaky first-run path by seeding a local registry-backed Railpack Node base image and injecting a temporary Railpack config for npm-based Node repos during build
 - Fixed Caddy admin route registration by allowing the in-stack admin origin and sending the matching `Origin` header from the API
 - Verified the bundled sample deployment now reaches `running`, the generated `/app-<id>/` URL returns the sample app HTML, and persisted logs remain accessible after the deployment completes
+- Follow-up debugging confirmed third-party npm repos with stale lockfiles can still deploy by falling back from `npm ci` to `npm install --include=dev` inside the temporary Railpack config
+- Verified `https://github.com/kings0x/synod_frontend.git` now reaches `running` at `/app-c771765f-4ff4-4a98-ac8c-28ec892c93b1/`, and the pipeline keeps surfacing progress while long image export steps are in flight
 
 ---
 
