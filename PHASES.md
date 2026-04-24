@@ -39,7 +39,9 @@ When you finish a phase, update it like this:
 ---
 
 ## Phase 1 — Database Foundation
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** feat(db): add sqlite client, migrations, and query layer
 
 **Goal:** Get SQLite wired up with schema and all query functions ready before any route touches the DB.
 
@@ -72,8 +74,12 @@ CREATE TABLE IF NOT EXISTS logs (
 
 **Docs:** https://github.com/WiseLibs/better-sqlite3/blob/master/docs/api.md
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Added strict backend deployment and log types in `api/src/types.ts`
+- Implemented a SQLite client factory with WAL mode in `api/src/db/client.ts`
+- Added startup migrations for `deployments` and `logs` in `api/src/db/migrations.ts`
+- Implemented all deployment and log prepared statements in `api/src/db/queries.ts`
+- Added a root `.gitignore` for generated artifacts and the local-only markdown docs you asked to exclude
 
 ---
 
