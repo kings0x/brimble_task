@@ -381,6 +381,19 @@ input {
   flex-wrap: wrap;
 }
 
+.deployment-live-link {
+  max-width: 100%;
+  color: var(--blue);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 0.16rem;
+  word-break: break-all;
+}
+
+.deployment-live-link:hover {
+  color: var(--accent-strong);
+}
+
 .meta-chip {
   display: inline-flex;
   padding: 0.3rem 0.65rem;
@@ -421,6 +434,27 @@ input {
 .log-line {
   white-space: pre-wrap;
   word-break: break-word;
+  color: #dce6e3;
+}
+
+.log-line a {
+  color: inherit;
+}
+
+.log-line.warn {
+  color: #f3bf74;
+}
+
+.log-line.success {
+  color: #7ad7a5;
+}
+
+.log-line.error {
+  color: #ff9d91;
+}
+
+.log-line.summary {
+  color: rgba(220, 230, 227, 0.74);
 }
 
 .log-empty {

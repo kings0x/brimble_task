@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+
 import type { Deployment } from '../types'
 import { LogStream } from './LogStream'
 
@@ -16,6 +18,33 @@ const statusLabels: Record<Deployment['status'], string> = {
 }
 
 export function DeployCard({ deployment, isSelected, onSelect }: DeployCardProps) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  useEffect(() => {
+    if (copyState === 'idle') {
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setCopyState('idle')
+    }, 1800)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [copyState])
+
+  async function handleCopy(url: string, event: React.MouseEvent<HTMLButtonElement>) {
+    event.stopPropagation()
+
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+  }
+
   return (
     <article className={`deployment-card${isSelected ? ' selected' : ''}`}>
       <button
@@ -43,15 +72,38 @@ export function DeployCard({ deployment, isSelected, onSelect }: DeployCardProps
         <div className="deployment-footer">
           <div className="deployment-links">
             {deployment.url ? (
-              <a
-                className="ghost-button"
-                href={deployment.url}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(event) => event.stopPropagation()}
-              >
-                Open app
-              </a>
+              <>
+                <a
+                  className="ghost-button"
+                  href={deployment.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  Open app
+                </a>
+                <button
+                  className="ghost-button"
+                  type="button"
+                  onClick={(event) => handleCopy(deployment.url!, event)}
+                >
+                  {copyState === 'copied'
+                    ? 'Copied'
+                    : copyState === 'failed'
+                      ? 'Copy failed'
+                      : 'Copy link'}
+                </button>
+                <a
+                  className="deployment-live-link"
+                  href={deployment.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(event) => event.stopPropagation()}
+                  title={deployment.url}
+                >
+                  {deployment.url}
+                </a>
+              </>
             ) : null}
             <span className="helper-note">
               {deployment.status === 'failed'
@@ -68,7 +120,7 @@ export function DeployCard({ deployment, isSelected, onSelect }: DeployCardProps
         </div>
       </button>
 
-      {isSelected ? <LogStream deploymentId={deployment.id} /> : null}
+      {isSelected ? <LogStream deployment={deployment} /> : null}
     </article>
   )
 }
