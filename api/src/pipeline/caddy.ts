@@ -23,18 +23,33 @@ export async function registerRoute(
   config: AppConfig,
 ): Promise<string> {
   const pathPrefix = `/app-${deploymentId}`
+  const routeId = `deployment-${deploymentId}`
   const deploymentHostname = getDeploymentHostname(deploymentId, config.deployBaseUrl)
   const upstream = {
     dial: `host.docker.internal:${port}`,
   }
-  const response = await fetch(`${config.caddyAdminUrl}/config/apps/http/servers/srv0/routes`, {
-    method: 'POST',
+  const headers = {
+    'Content-Type': 'application/json',
+    Origin: config.caddyAdminUrl,
+  }
+
+  const deleteResponse = await fetch(`${config.caddyAdminUrl}/id/${routeId}`, {
+    method: 'DELETE',
+    headers,
+  })
+
+  if (!deleteResponse.ok && deleteResponse.status !== 404) {
+    const errorText = await deleteResponse.text()
+    throw new Error(`Caddy route cleanup failed (${deleteResponse.status}): ${errorText}`)
+  }
+
+  const response = await fetch(`${config.caddyAdminUrl}/config/apps/http/servers/srv0/routes/0`, {
+    method: 'PUT',
     headers: {
-      'Content-Type': 'application/json',
-      Origin: config.caddyAdminUrl,
+      ...headers,
     },
     body: JSON.stringify({
-      '@id': `deployment-${deploymentId}`,
+      '@id': routeId,
       match: [
         ...(deploymentHostname
           ? [

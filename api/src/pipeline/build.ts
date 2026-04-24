@@ -108,12 +108,7 @@ async function writeNodeRailpackConfig(
     },
     steps: {
       'runtime-local': {
-        commands: [
-          {
-            cmd: "sh -c 'apt-get update && apt-get install -y libatomic1'",
-            customName: 'install apt packages: libatomic1',
-          },
-        ],
+        commands: [],
         inputs: [
           {
             image: runtimeImage,

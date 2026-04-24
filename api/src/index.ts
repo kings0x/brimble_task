@@ -12,6 +12,8 @@ import { createDeploymentsRouter } from './routes/deployments.js'
 import { createLogsRouter } from './routes/logs.js'
 import type { AppConfig } from './types.js'
 
+const INTERRUPTED_DEPLOYMENT_STATUSES = new Set(['pending', 'building', 'deploying'])
+
 function readNumberEnv(value: string | undefined, fallback: number): number {
   if (!value) {
     return fallback
@@ -43,6 +45,20 @@ const config = readConfig()
 const db = createDatabaseClient(config.dbPath)
 runMigrations(db)
 const queries = createQueries(db)
+
+for (const deployment of queries.getAllDeployments()) {
+  if (!INTERRUPTED_DEPLOYMENT_STATUSES.has(deployment.status)) {
+    continue
+  }
+
+  const errorMessage =
+    'Deployment was interrupted by an API restart before completion. Please redeploy.'
+
+  queries.updateStatus(deployment.id, 'failed')
+  queries.setDeploymentError(deployment.id, errorMessage)
+  queries.insertLog(deployment.id, `ERROR: ${errorMessage}`)
+}
+
 const ports = createPortAllocator(config.portRangeStart)
 const sse = createSSEManager(queries)
 const pipeline = createPipeline({

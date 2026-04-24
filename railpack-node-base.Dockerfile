@@ -1,6 +1,5 @@
-FROM brimble_task-api:latest
+FROM node:22-bookworm-slim
 
-RUN rm -rf /app \
-    && mkdir -p /app
+RUN mkdir -p /app
 
 WORKDIR /app
