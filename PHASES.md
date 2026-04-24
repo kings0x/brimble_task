@@ -354,7 +354,9 @@ useQuery({
 ---
 
 ## Phase 8 — Sample App
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** feat(infra): add a deployable sample app for evaluator testing
 
 **Goal:** A tiny deployable app in the repo so the evaluator has something to test with immediately.
 
@@ -364,8 +366,10 @@ useQuery({
 
 **This app must be deployable by Railpack without any config.** Railpack detects Node.js via package.json. The start command should be auto-detected as `node index.js`.
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Added a tiny Express app with a `start` script so Railpack can detect and run it cleanly
+- Made the sample app return a simple branded HTML page that also echoes the request path and runtime port to help during validation
+- Installed the sample app dependencies and generated a lockfile so the evaluator has a ready-to-deploy target in the repo
 
 ---
 
