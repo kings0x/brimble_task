@@ -312,7 +312,9 @@ volumes:
 ---
 
 ## Phase 7 — Frontend
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** feat(frontend): build the deployment dashboard and live log ui
 
 **Goal:** One-page UI. Deploy form, deployment list, live log stream, status badges.
 
@@ -343,8 +345,11 @@ useQuery({
 - TanStack Router: https://tanstack.com/router/latest/docs/framework/react/overview
 - TanStack Query: https://tanstack.com/query/latest/docs/framework/react/overview
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Added the frontend types, API client, SSE hook, deployment form, deployment list, deployment cards, and log stream components
+- Built the single-page route around a more polished visual system with animated panels, a clear status hierarchy, and responsive layouts for mobile and desktop
+- Wired the deployment list to TanStack Query polling and the log panel to EventSource with duplicate-line protection during reconnects
+- Rebuilt the frontend after the UI implementation to keep the app compiling cleanly
 
 ---
 
