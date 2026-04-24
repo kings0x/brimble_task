@@ -4,9 +4,15 @@ import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
+import {
+  PipelineFailure,
+  classifyBuildFailure,
+  wait,
+} from './failures.js'
 import type { SSEManager } from '../lib/sse.js'
 
 const LOCAL_RAILPACK_CONFIG_FILE = '.brimble-railpack.json'
+const BUILD_RETRY_DELAYS_MS = [3_000, 8_000]
 
 const NODE_DEPLOY_VARIABLES = {
   CI: 'true',
@@ -138,6 +144,7 @@ async function streamProcessOutput(
   deploymentId: string,
   sse: SSEManager,
   stream: NodeJS.ReadableStream | null,
+  outputLines: string[],
 ): Promise<void> {
   if (!stream) {
     return
@@ -151,6 +158,7 @@ async function streamProcessOutput(
       return
     }
 
+    outputLines.push(line)
     linePromises.push(sse.broadcast(deploymentId, line))
   })
 
@@ -191,31 +199,65 @@ export async function buildImage(
 
   buildArgs.push(repoPath)
 
-  const child = spawn(
-    'railpack',
-    buildArgs,
-    {
-      env: {
-        ...process.env,
-        BUILDKIT_HOST: buildkitHost,
+  for (let attempt = 0; attempt <= BUILD_RETRY_DELAYS_MS.length; attempt += 1) {
+    const outputLines: string[] = []
+
+    if (attempt > 0) {
+      await sse.broadcast(
+        deploymentId,
+        `Retrying image build (attempt ${attempt + 1} of ${BUILD_RETRY_DELAYS_MS.length + 1})`,
+      )
+    }
+
+    const child = spawn(
+      'railpack',
+      buildArgs,
+      {
+        env: {
+          ...process.env,
+          BUILDKIT_HOST: buildkitHost,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  )
+    )
 
-  const stdoutPromise = streamProcessOutput(deploymentId, sse, child.stdout)
-  const stderrPromise = streamProcessOutput(deploymentId, sse, child.stderr)
+    const stdoutPromise = streamProcessOutput(deploymentId, sse, child.stdout, outputLines)
+    const stderrPromise = streamProcessOutput(deploymentId, sse, child.stderr, outputLines)
 
-  const exitCode = await new Promise<number>((resolve, reject) => {
-    child.once('error', reject)
-    child.once('close', (code) => resolve(code ?? 1))
-  })
+    const exitCode = await new Promise<number>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('close', (code) => resolve(code ?? 1))
+    }).catch((error: unknown) => {
+      throw new PipelineFailure(
+        error instanceof Error
+          ? `Railpack could not start: ${error.message}`
+          : 'Railpack could not start. Inspect the deployment logs for more detail.',
+        false,
+      )
+    })
 
-  await Promise.all([stdoutPromise, stderrPromise])
+    await Promise.all([stdoutPromise, stderrPromise])
 
-  if (exitCode !== 0) {
-    throw new Error(`Railpack build failed with exit code ${exitCode}.`)
+    if (exitCode === 0) {
+      return imageTag
+    }
+
+    const failure = classifyBuildFailure(exitCode, outputLines)
+    const retryDelayMs = BUILD_RETRY_DELAYS_MS[attempt]
+
+    if (!failure.retryable || retryDelayMs === undefined) {
+      throw failure
+    }
+
+    await sse.broadcast(
+      deploymentId,
+      `Build attempt ${attempt + 1} failed due to a transient network issue. Retrying in ${retryDelayMs / 1000}s...`,
+    )
+    await wait(retryDelayMs)
   }
 
-  return imageTag
+  throw new PipelineFailure(
+    'Railpack exhausted all retries. Inspect the deployment logs for more detail.',
+    false,
+  )
 }

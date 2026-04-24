@@ -1,6 +1,7 @@
 import { buildImage } from './build.js'
 import { registerRoute } from './caddy.js'
 import { cloneRepo } from './clone.js'
+import { formatPipelineError } from './failures.js'
 import { startContainer, type DockerRuntime } from './run.js'
 import type { Queries } from '../db/queries.js'
 import type { PortAllocator } from '../lib/ports.js'
@@ -19,11 +20,7 @@ export interface PipelineDependencies {
 }
 
 function toErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message
-  }
-
-  return 'An unknown pipeline error occurred.'
+  return formatPipelineError(error)
 }
 
 export function createPipeline(dependencies: PipelineDependencies) {

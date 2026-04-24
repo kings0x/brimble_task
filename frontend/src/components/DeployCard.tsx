@@ -54,7 +54,13 @@ export function DeployCard({ deployment, isSelected, onSelect }: DeployCardProps
               </a>
             ) : null}
             <span className="helper-note">
-              {isSelected ? 'Hide logs' : 'Inspect logs'}
+              {deployment.status === 'failed'
+                ? isSelected
+                  ? 'Hide failure logs'
+                  : 'Inspect failure logs'
+                : isSelected
+                  ? 'Hide logs'
+                  : 'Inspect logs'}
             </span>
           </div>
 
