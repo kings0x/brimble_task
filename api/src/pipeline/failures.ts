@@ -46,6 +46,7 @@ const BUILD_LOCKFILE_PATTERNS = [
 
 const LOW_SIGNAL_DETAIL_PATTERNS = [
   'unrecognized image format',
+  'build still running with no new output',
 ]
 
 function normalizeLine(line: string): string {

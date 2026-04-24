@@ -422,7 +422,9 @@ useQuery({
 - Fixed Caddy admin route registration by allowing the in-stack admin origin and sending the matching `Origin` header from the API
 - Verified the bundled sample deployment now reaches `running`, the generated `/app-<id>/` URL returns the sample app HTML, and persisted logs remain accessible after the deployment completes
 - Follow-up debugging confirmed third-party npm repos with stale lockfiles can still deploy by falling back from `npm ci` to `npm install --include=dev` inside the temporary Railpack config
-- Verified `https://github.com/kings0x/synod_frontend.git` now reaches `running` at `/app-c771765f-4ff4-4a98-ac8c-28ec892c93b1/`, and the pipeline keeps surfacing progress while long image export steps are in flight
+- Reworked deployment ingress for hostname-based routes like `http://app-<id>.localhost/` so root-relative frontend assets resolve against the deployed app instead of the Brimble dashboard
+- Removed the repeated quiet-build heartbeat lines from the user-visible log stream and widened the timeout window so long but healthy image export phases are tolerated
+- Verified `https://github.com/kings0x/synod_frontend.git` now reaches `running` at `http://app-31e74c4a-9e56-4bd6-99bd-a7173af98147.localhost/` in about `522s`, and its live `/_next` CSS assets return `200` from the deployment host
 
 ---
 

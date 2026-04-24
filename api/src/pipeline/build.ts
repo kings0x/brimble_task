@@ -13,14 +13,15 @@ import type { SSEManager } from '../lib/sse.js'
 
 const LOCAL_RAILPACK_CONFIG_FILE = '.brimble-railpack.json'
 const BUILD_RETRY_DELAYS_MS = [3_000, 8_000]
-const BUILD_OUTPUT_WARNING_MS = 20_000
-const BUILD_OUTPUT_TIMEOUT_MS = 180_000
+const BUILD_OUTPUT_TIMEOUT_MS = 600_000
 const NPM_INSTALL_COMMAND =
   'sh -c \'npm ci --include=dev || (echo "npm ci failed because package-lock.json is out of sync; retrying with npm install" && npm install --include=dev)\''
 
 const NODE_DEPLOY_VARIABLES = {
   CI: 'true',
+  NEXT_TELEMETRY_DISABLED: '1',
   NODE_ENV: 'production',
+  NPM_CONFIG_AUDIT: 'false',
   NPM_CONFIG_FUND: 'false',
   NPM_CONFIG_PRODUCTION: 'false',
   NPM_CONFIG_UPDATE_NOTIFIER: 'false',
@@ -76,6 +77,10 @@ async function writeNodeRailpackConfig(
       },
       'npm-install': {
         directory: '/root/.npm',
+        type: 'shared',
+      },
+      'next-build-cache': {
+        directory: '/app/.next/cache',
         type: 'shared',
       },
     },
@@ -144,7 +149,7 @@ async function writeNodeRailpackConfig(
         variables: NODE_DEPLOY_VARIABLES,
       },
       build: {
-        caches: ['node-modules'],
+        caches: ['node-modules', 'next-build-cache'],
         commands: hasBuildScript
           ? [
               {
@@ -152,6 +157,9 @@ async function writeNodeRailpackConfig(
               },
               {
                 cmd: 'npm run build',
+              },
+              {
+                cmd: 'npm prune --omit=dev',
               },
             ]
           : [],
@@ -263,21 +271,10 @@ export async function buildImage(
 
       if (quietMs >= BUILD_OUTPUT_TIMEOUT_MS && !timeoutFailure) {
         timeoutFailure = new PipelineFailure(
-          'Build stopped producing output for 180 seconds and was canceled. This usually means dependency installation or registry access is stalled.',
+          'Build stopped producing output for 10 minutes and was canceled. This usually means the image export or dependency install is stuck.',
           true,
         )
         child.kill('SIGTERM')
-        return
-      }
-
-      if (
-        quietMs >= BUILD_OUTPUT_WARNING_MS &&
-        quietMs % BUILD_OUTPUT_WARNING_MS < 1_000
-      ) {
-        void sse.broadcast(
-          deploymentId,
-          `Build still running with no new output for ${Math.floor(quietMs / 1000)}s...`,
-        )
       }
     }, 1_000)
 
