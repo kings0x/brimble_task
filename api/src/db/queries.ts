@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 
-import type { CreateDeploymentInput, Deployment, DeploymentStatus, LogLine } from '../types'
+import type { CreateDeploymentInput, Deployment, DeploymentStatus, LogLine } from '../types.js'
 
 export interface Queries {
   createDeployment(deployment: CreateDeploymentInput): Deployment

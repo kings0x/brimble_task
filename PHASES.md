@@ -84,7 +84,9 @@ CREATE TABLE IF NOT EXISTS logs (
 ---
 
 ## Phase 2 — API Server Foundation
-**Status:** ⬜ Not started
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** feat(api): add Hono server foundation and buildable api package
 
 **Goal:** Hono server running, routes mounted, /health endpoint live, env vars loaded.
 
@@ -114,8 +116,11 @@ CREATE TABLE IF NOT EXISTS logs (
 
 **Docs:** https://hono.dev/docs/
 
-**Completion notes:**
-<!-- Agent fills this in when done -->
+**What was done:**
+- Added the API package metadata, NodeNext TypeScript config, and installable dependencies for Hono, SQLite, and TS tooling
+- Implemented `api/src/index.ts` to read env vars once at startup, open SQLite, run migrations, expose `/health`, and mount the route modules
+- Added minimal route factories so the server structure matches the documented app shape ahead of the route implementation phase
+- Installed dependencies and verified the API builds successfully with `npm run build`
 
 ---
 
