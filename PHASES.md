@@ -1,0 +1,413 @@
+# PHASES.md — Build Phases
+
+> Pick up from the first phase that is NOT marked ✅.
+> When you complete a phase, update its status and add completion notes.
+> Commit before moving to the next phase.
+
+---
+
+## Phase Completion Format
+
+When you finish a phase, update it like this:
+
+```
+## Phase N — Name
+**Status:** ✅ Complete
+**Completed:** <date or session note>
+**Commit:** <commit hash or message>
+
+**What was done:**
+- Short bullet of what you built
+- Any decisions made or deviations from the plan
+- Anything the next agent should know
+```
+
+---
+
+## Phase 0 — Repo Scaffolding
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** chore(docs): phase 0 scaffold
+
+**What was done:**
+- Created the actual `frontend`, `api`, `caddy`, and `sample-app` directory structure described in the docs
+- Moved the area-specific navigation docs into `frontend/FRONTEND_NAV.md` and `api/API_NAV.md`
+- Added root placeholders for `README.md`, `.env.example`, and `docker-compose.yml`
+- Added phase-0 placeholder files for planned frontend, API, Caddy, and sample app entry points
+- No functional implementation yet — this commit is structure and documentation scaffold only
+
+---
+
+## Phase 1 — Database Foundation
+**Status:** ⬜ Not started
+
+**Goal:** Get SQLite wired up with schema and all query functions ready before any route touches the DB.
+
+**Files to create/edit:**
+- `api/src/types.ts` — define `Deployment`, `DeploymentStatus`, `LogLine` types
+- `api/src/db/client.ts` — open SQLite connection, export `db` instance
+- `api/src/db/migrations.ts` — run `CREATE TABLE IF NOT EXISTS` for deployments and logs
+- `api/src/db/queries.ts` — all prepared statements: createDeployment, getDeployment, getAllDeployments, updateStatus, updateDeploymentRun, insertLog, getLogsForDeployment
+
+**Schema:**
+```sql
+CREATE TABLE IF NOT EXISTS deployments (
+  id          TEXT PRIMARY KEY,
+  git_url     TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'pending',
+  image_tag   TEXT,
+  port        INTEGER,
+  url         TEXT,
+  error       TEXT,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS logs (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  deployment_id  TEXT NOT NULL,
+  line           TEXT NOT NULL,
+  created_at     INTEGER NOT NULL
+);
+```
+
+**Docs:** https://github.com/WiseLibs/better-sqlite3/blob/master/docs/api.md
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 2 — API Server Foundation
+**Status:** ⬜ Not started
+
+**Goal:** Hono server running, routes mounted, /health endpoint live, env vars loaded.
+
+**Files to create/edit:**
+- `api/package.json` — dependencies: hono, better-sqlite3, @types/better-sqlite3, uuid, tsx, typescript
+- `api/tsconfig.json` — strict mode, ESNext target
+- `api/src/index.ts` — create Hono app, mount routes, add /health, run migrations on startup, listen on PORT
+- `.env.example` — document all env vars with defaults
+
+**Dependencies:**
+```json
+{
+  "hono": "latest",
+  "better-sqlite3": "latest",
+  "uuid": "latest",
+  "@types/better-sqlite3": "latest",
+  "@types/uuid": "latest",
+  "typescript": "latest",
+  "tsx": "latest"
+}
+```
+
+**Health endpoint must return:**
+```json
+{ "ok": true, "timestamp": 1234567890 }
+```
+
+**Docs:** https://hono.dev/docs/
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 3 — Infrastructure Libs
+**Status:** ⬜ Not started
+
+**Goal:** Build the three lib files that the pipeline depends on. Nothing pipeline-specific yet — just clean utilities.
+
+**Files to create:**
+- `api/src/lib/ports.ts` — allocate unique host port per deployment. Start at PORT_RANGE_START env var (default 4000). Track used ports in memory. Export `allocatePort()` and `releasePort(port)`.
+- `api/src/lib/docker.ts` — wrap Docker CLI via `child_process.exec`. Export: `runContainer(imageTag, port)` → containerId, `stopContainer(containerId)`, `removeContainer(containerId)`, `getContainerStatus(containerId)` → status string
+- `api/src/lib/sse.ts` — SSE connection manager. Export: `registerConnection(deploymentId, writer)`, `broadcast(deploymentId, line)`, `closeConnection(deploymentId)`. broadcast() must BOTH push to active SSE connections AND write to SQLite via queries.insertLog.
+
+**Note on docker.ts:** Use `child_process.exec` wrapped in a Promise, not `execSync`. Parse stdout for container IDs. Handle non-zero exit codes as thrown errors.
+
+**Docs:**
+- Docker CLI: `docker run --help`, `docker stop --help`
+- Node child_process: https://nodejs.org/api/child_process.html
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 4 — Pipeline Core
+**Status:** ⬜ Not started
+
+**Goal:** The full build pipeline — clone, build, run, register. Each step is its own file. The orchestrator owns status transitions.
+
+**Files to create:**
+- `api/src/pipeline/clone.ts` — git clone gitUrl to `/tmp/deployments/:id`. Export `cloneRepo(deploymentId, gitUrl): Promise<string>` (returns local path). Use `child_process.exec`. Throw on non-zero exit.
+- `api/src/pipeline/build.ts` — run `railpack build <path> --tag <imageTag>`. Stream stdout/stderr line by line to `sse.broadcast(deploymentId, line)`. Export `buildImage(deploymentId, repoPath): Promise<string>` (returns imageTag).
+- `api/src/pipeline/run.ts` — call `docker.runContainer(imageTag, port)`. Export `runContainer(deploymentId, imageTag): Promise<{ containerId, port }>`. Uses `ports.allocatePort()`.
+- `api/src/pipeline/caddy.ts` — POST to Caddy admin API to register route. Export `registerRoute(deploymentId, port): Promise<string>` (returns the public URL). See Caddy Admin API docs.
+- `api/src/pipeline/index.ts` — orchestrator. Export `runPipeline(deploymentId, gitUrl): Promise<void>`. Calls clone → build → run → caddy in sequence. Updates DB status at each step. Catches all errors, updates status to 'failed' with error message.
+
+**Status transitions in orchestrator:**
+```
+start          → set status: building
+clone done     → (no status change, just log)
+build done     → set status: deploying
+run done       → (no status change, just log)
+caddy done     → set status: running, set url
+any error      → set status: failed, set error message
+```
+
+**Railpack CLI:**
+```bash
+railpack build <directory> --tag <image-name>
+```
+
+**Caddy Admin API route registration:**
+```
+POST http://caddy:2019/config/apps/http/servers/srv0/routes
+Content-Type: application/json
+
+{
+  "@id": "deployment-<id>",
+  "match": [{ "path": ["/app-<id>/*"] }],
+  "handle": [{
+    "handler": "subroute",
+    "routes": [{
+      "handle": [{
+        "handler": "reverse_proxy",
+        "upstreams": [{ "dial": "host.docker.internal:<port>" }]
+      }]
+    }]
+  }]
+}
+```
+
+**Docs:**
+- Railpack CLI: https://railpack.com/docs/cli
+- Caddy Admin API: https://caddyserver.com/docs/api
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 5 — API Routes
+**Status:** ⬜ Not started
+
+**Goal:** Wire the pipeline and DB to HTTP endpoints.
+
+**Files to create:**
+- `api/src/routes/deployments.ts`:
+  - `POST /deployments` — validate body has gitUrl, create DB record, fire `runPipeline` async (do NOT await), return `{ id, status, createdAt }`
+  - `GET /deployments` — return all deployments ordered by created_at DESC
+  - `GET /deployments/:id` — return single deployment or 404
+- `api/src/routes/logs.ts`:
+  - `GET /deployments/:id/logs` — SSE endpoint. Set headers (`text/event-stream`, `Cache-Control: no-cache`). If build already done, stream stored logs from SQLite then close. If build in progress, register SSE connection in sse.ts and keep open. On client disconnect, call `sse.closeConnection`.
+
+**SSE response format:**
+```
+data: {"line": "Step 1/5: Installing dependencies...", "ts": 1234567890}\n\n
+```
+
+**Docs:** https://hono.dev/docs/helpers/streaming
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 6 — Docker Compose and Caddy Config
+**Status:** ⬜ Not started
+
+**Goal:** Full stack boots with one command. Healthcheck. Proper service dependencies.
+
+**Files to create/edit:**
+- `caddy/Caddyfile` — initial static config: route `/api/*` to api:3000, route `/*` to frontend:5173. Enable admin API on :2019.
+- `docker-compose.yml` — services: frontend, api, caddy. API has Docker socket mount, healthcheck on /health. Caddy depends_on api with condition: service_healthy.
+- `api/Dockerfile` — Node 20 alpine. Install railpack CLI. Install git (needed for clone step). Copy and build TypeScript. Install deps.
+- `frontend/Dockerfile` — Node 20 alpine. Build Vite app. Serve with Caddy or nginx static.
+
+**docker-compose.yml shape:**
+```yaml
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "2019:2019"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api:
+    build: ./api
+    environment:
+      - PORT=3000
+      - DB_PATH=/data/brimble.db
+      - CADDY_ADMIN_URL=http://caddy:2019
+      - DEPLOY_BASE_URL=http://localhost
+      - PORT_RANGE_START=4000
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - api-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build: ./frontend
+
+volumes:
+  api-data:
+```
+
+**Important:** The API container needs `railpack` and `git` installed. Check Railpack install docs: https://railpack.com/docs
+
+**Linux note:** `host.docker.internal` does not resolve automatically on Linux. Both `caddy` and `api` services must have `extra_hosts: ["host.docker.internal:host-gateway"]` or deployed containers will be unreachable. This is already included in the docker-compose shape above.
+
+**Docs:**
+- Docker Compose healthcheck: https://docs.docker.com/compose/compose-file/05-services/#healthcheck
+- Caddy admin API enabling: https://caddyserver.com/docs/api
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 7 — Frontend
+**Status:** ⬜ Not started
+
+**Goal:** One-page UI. Deploy form, deployment list, live log stream, status badges.
+
+**Files to create:**
+- `frontend/package.json` — deps: vite, react, react-dom, @tanstack/react-router, @tanstack/react-query, typescript
+- `frontend/vite.config.ts` — proxy `/api` to `http://api:3000` in dev
+- `frontend/src/types.ts` — Deployment type, DeploymentStatus union, LogLine type
+- `frontend/src/api/client.ts` — `getDeployments()`, `getDeployment(id)`, `createDeployment(gitUrl)`
+- `frontend/src/hooks/useLogStream.ts` — opens `EventSource('/api/deployments/:id/logs')`, appends lines to state, cleans up on unmount
+- `frontend/src/components/DeployForm.tsx` — controlled input, submit calls client.createDeployment, invalidates query on success
+- `frontend/src/components/DeployCard.tsx` — shows git_url, status badge (colour-coded), image_tag, url link
+- `frontend/src/components/DeployList.tsx` — uses TanStack Query to fetch + auto-refetch deployments. Renders DeployCard list.
+- `frontend/src/components/LogStream.tsx` — accepts deploymentId, uses useLogStream hook, renders scrollable log panel. Auto-scrolls to bottom on new lines.
+- `frontend/src/routes/index.tsx` — single page. DeployForm at top, DeployList below. Clicking a deployment expands LogStream for that deployment.
+- `frontend/src/router.tsx` — TanStack Router setup, single `/` route
+- `frontend/src/main.tsx` — app entry, wrap with QueryClientProvider and RouterProvider
+
+**TanStack Query polling:**
+```typescript
+useQuery({
+  queryKey: ['deployments'],
+  queryFn: client.getDeployments,
+  refetchInterval: 2000, // poll every 2s while any deployment is building
+})
+```
+
+**Docs:**
+- TanStack Router: https://tanstack.com/router/latest/docs/framework/react/overview
+- TanStack Query: https://tanstack.com/query/latest/docs/framework/react/overview
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 8 — Sample App
+**Status:** ⬜ Not started
+
+**Goal:** A tiny deployable app in the repo so the evaluator has something to test with immediately.
+
+**Files to create:**
+- `sample-app/package.json` — name: sample-app, main: index.js, deps: express
+- `sample-app/index.js` — Express server on `process.env.PORT || 3000`. Single GET `/` returning HTML: "Hello from Brimble 🚀 — deployed via Railpack"
+
+**This app must be deployable by Railpack without any config.** Railpack detects Node.js via package.json. The start command should be auto-detected as `node index.js`.
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 9 — README
+**Status:** ⬜ Not started
+
+**Goal:** Human-facing README that the evaluator reads. Explains architecture decisions, how to run, what you'd do with more time.
+
+**Must cover:**
+- What this is (one paragraph)
+- How to run (`docker compose up`)
+- Architecture overview (can reference the diagram in CLAUDE.md)
+- Why each technology was chosen (SQLite, Hono, Caddy, Railpack, SSE)
+- What's missing / what you'd add with more time
+- Rough time spent
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Phase 10 — End-to-End Testing
+**Status:** ⬜ Not started
+
+**Goal:** Boot the stack, deploy the sample app, verify it works.
+
+**Test checklist:**
+- [ ] `docker compose up` completes without errors
+- [ ] Frontend loads at http://localhost
+- [ ] POST to /api/deployments with sample-app git URL returns 200
+- [ ] Logs stream live in UI during build
+- [ ] Status transitions: pending → building → deploying → running
+- [ ] Deployed URL is accessible and returns HTML
+- [ ] Logs viewable after build completes (from SQLite)
+- [ ] /health returns 200
+
+**Fix any issues found. Note them in completion notes.**
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
+
+---
+
+## Bonus Phases (only if phases 1-10 are solid)
+
+### Phase B1 — Redeploy / Rollback
+**Status:** ⬜ Not started
+
+Add `POST /deployments/:id/redeploy` — stops current container, starts new one from same image tag. Frontend gets a redeploy button on each DeployCard.
+
+### Phase B2 — Build Cache
+**Status:** ⬜ Not started
+
+Pass `--cache-from` to Railpack builds. Store cache volume per deployment git URL. Reuse on subsequent builds from the same repo.
+
+### Phase B3 — Graceful Shutdown
+**Status:** ⬜ Not started
+
+On `docker stop` of the API container, drain active SSE connections gracefully and stop all running deployment containers cleanly.
+
+---
+
+## Phase 11 — Brimble Deploy + Feedback
+**Status:** ⬜ Not started
+
+**Goal:** Deploy something on Brimble and write honest, specific feedback. This is 10% of total scoring and an explicit point-loser if skipped or done lazily.
+
+**Steps:**
+1. Go to https://brimble.io and deploy anything — the sample-app, the frontend, a hello world. The app itself does not matter.
+2. Note every bug, friction point, confusing UI element, and missing feature you encounter during the deploy.
+3. Write a 2–3 paragraph honest critique. Be direct and specific — "the deploy logs didn't show until the build finished" beats "the UI was a bit slow."
+4. Add to `README.md`:
+   - Link to what you deployed on Brimble
+   - The written feedback as its own section
+
+**Stuck?** Reach out to [@pipe_dev](https://twitter.com/pipe_dev) on Twitter. Needing help is fine — but document whatever you got stuck on in the feedback write-up. That context is part of the feedback.
+
+**Scoring note:** Empty feedback or "it worked great!" loses points. Specific, actionable criticism gains points. They want bug reports.
+
+**Completion notes:**
+<!-- Agent fills this in when done -->
