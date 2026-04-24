@@ -10,6 +10,7 @@ export async function registerRoute(
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Origin: config.caddyAdminUrl,
     },
     body: JSON.stringify({
       '@id': `deployment-${deploymentId}`,

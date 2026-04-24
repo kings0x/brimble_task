@@ -12,7 +12,7 @@ docker compose up --build
 ```
 
 3. Open `http://localhost`.
-4. Paste a public repository URL into the deploy form.
+4. Click `Deploy bundled sample app` for the deterministic local verification path, or paste any other public repository URL into the deploy form.
 5. Watch the deployment logs stream in real time. When the deployment reaches `running`, open the generated `/app-<deployment-id>/` URL.
 
 ## Architecture
@@ -48,7 +48,9 @@ POST /api/deployments
 
 ## Sample App
 
-The repo includes `sample-app/`, a tiny Express app intended as an immediate deployment target for validation. The deployment pipeline accepts any git-cloneable URL, so for local verification it can be copied into a temporary git repository or pushed to a public remote and then submitted through the UI.
+The repo includes `sample-app/`, a tiny Express app intended as the default validation target.
+
+To make end-to-end verification reliable, `docker compose up` now also prepares a local bare git repository from `sample-app/` and mounts it into the API container at `file:///sample-repos/sample-app.git`. The stack also seeds a local registry-backed Railpack Node base image, so the bundled sample deployment no longer depends on slow first-run pulls from GitHub Container Registry or a fresh `mise` download before the build can start. Public git URLs still work the same way, but the default evaluator path now stays inside the local stack as much as possible.
 
 ## What I Would Add Next
 

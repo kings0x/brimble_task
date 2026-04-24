@@ -7,6 +7,8 @@ interface DeployFormProps {
   onCreated(deploymentId: string): void
 }
 
+const bundledSampleRepoUrl = 'file:///sample-repos/sample-app.git'
+
 export function DeployForm({ onCreated }: DeployFormProps) {
   const queryClient = useQueryClient()
   const [gitUrl, setGitUrl] = useState('')
@@ -25,8 +27,9 @@ export function DeployForm({ onCreated }: DeployFormProps) {
       <div className="panel-inner">
         <h2 className="panel-title">Launch a repo</h2>
         <p className="panel-copy">
-          Paste a public GitHub repository URL and we will clone it, build it with
-          Railpack, run it in Docker, and expose it behind Caddy.
+          Paste a public git repository URL, or use the bundled sample app for a
+          deterministic in-stack deployment path that does not rely on external
+          network speed.
         </p>
 
         <form
@@ -63,13 +66,25 @@ export function DeployForm({ onCreated }: DeployFormProps) {
             {deploymentMutation.isPending ? 'Starting deployment...' : 'Deploy repository'}
           </button>
 
+          <button
+            className="ghost-button"
+            type="button"
+            disabled={deploymentMutation.isPending}
+            onClick={() => {
+              setGitUrl(bundledSampleRepoUrl)
+              deploymentMutation.mutate(bundledSampleRepoUrl)
+            }}
+          >
+            Deploy bundled sample app
+          </button>
+
           {deploymentMutation.isError ? (
             <p className="error-text">{deploymentMutation.error.message}</p>
           ) : null}
 
           <p className="helper-note">
-            Try the bundled sample app first once the stack is up, then switch to any
-            other public repository you want to test.
+            The sample app is exposed to the API as <code>{bundledSampleRepoUrl}</code>.
+            Use it first to verify the full local pipeline, then try public repositories.
           </p>
         </form>
       </div>

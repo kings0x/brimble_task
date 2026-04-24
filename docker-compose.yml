@@ -2,9 +2,61 @@ services:
   buildkit:
     container_name: buildkit
     image: moby/buildkit:latest
+    command: ["--config", "/etc/buildkit/buildkitd.toml"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     privileged: true
     volumes:
+      - ./buildkitd.toml:/etc/buildkit/buildkitd.toml:ro
       - buildkit-data:/var/lib/buildkit
+
+  registry:
+    image: registry:2
+    ports:
+      - "5000:5000"
+
+  railpack-seed:
+    image: docker:27-cli
+    command:
+      - sh
+      - -lc
+      - |
+        set -eu
+        docker build -t localhost:5000/brimble/railpack-node-base:latest -f /workspace/railpack-node-base.Dockerfile /workspace
+        docker push localhost:5000/brimble/railpack-node-base:latest
+    depends_on:
+      registry:
+        condition: service_started
+    restart: "no"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/workspace:ro
+
+  sample-repo:
+    image: alpine/git:2.47.2
+    entrypoint:
+      - sh
+      - -lc
+    command:
+      - |
+        set -eu
+        rm -rf /repos/sample-app.git /tmp/sample-worktree
+        mkdir -p /tmp/sample-worktree
+        cp /source/index.js /tmp/sample-worktree/
+        cp /source/package.json /tmp/sample-worktree/
+        cp /source/package-lock.json /tmp/sample-worktree/
+        if [ -f /source/.gitignore ]; then cp /source/.gitignore /tmp/sample-worktree/; fi
+        cd /tmp/sample-worktree
+        git init
+        git config user.email sample-repo@local.test
+        git config user.name "Sample Repo Builder"
+        git add .
+        git commit -m "sample app snapshot"
+        git clone --bare /tmp/sample-worktree /repos/sample-app.git
+    restart: "no"
+    volumes:
+      - ./sample-app:/source:ro
+      - sample-repos:/repos
 
   caddy:
     image: caddy:2-alpine
@@ -23,7 +75,12 @@ services:
     build:
       context: ./api
     depends_on:
-      - buildkit
+      buildkit:
+        condition: service_started
+      railpack-seed:
+        condition: service_completed_successfully
+      sample-repo:
+        condition: service_completed_successfully
     environment:
       PORT: "3000"
       DB_PATH: /data/brimble.db
@@ -31,6 +88,8 @@ services:
       DEPLOY_BASE_URL: http://localhost
       PORT_RANGE_START: "4000"
       BUILDKIT_HOST: docker-container://buildkit
+      RAILPACK_BUILDER_IMAGE: host.docker.internal:5000/brimble/railpack-node-base:latest
+      RAILPACK_RUNTIME_IMAGE: host.docker.internal:5000/brimble/railpack-node-base:latest
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -42,6 +101,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - api-data:/data
+      - sample-repos:/sample-repos:ro
 
   frontend:
     build:
@@ -50,3 +110,4 @@ services:
 volumes:
   api-data:
   buildkit-data:
+  sample-repos:

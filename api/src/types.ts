@@ -37,4 +37,6 @@ export interface AppConfig {
   deployBaseUrl: string
   portRangeStart: number
   buildkitHost: string
+  railpackBuilderImage: string | null
+  railpackRuntimeImage: string | null
 }

@@ -396,7 +396,9 @@ useQuery({
 ---
 
 ## Phase 10 — End-to-End Testing
-**Status:** 🟨 In progress
+**Status:** ✅ Complete
+**Completed:** 2026-04-24
+**Commit:** fix(infra): complete phase 10 end-to-end verification
 
 **Goal:** Boot the stack, deploy the sample app, verify it works.
 
@@ -413,13 +415,12 @@ useQuery({
 **Fix any issues found. Note them in completion notes.**
 
 **Completion notes:**
-- `docker compose up --build` now starts the stack successfully with `buildkit`, `api`, `frontend`, and `caddy`
+- `docker compose up --build` now starts `registry`, `buildkit`, `sample-repo`, `railpack-seed`, `api`, `frontend`, and `caddy` without manual steps
 - Verified `http://localhost` loads and `http://localhost/api/health` returns `200`
-- Verified `POST /api/deployments` works and that deployments move into `building`
-- Verified SSE log streaming returns live pipeline output during clone/build startup
-- Fixed one concrete infrastructure issue discovered during testing: Railpack requires `BUILDKIT_HOST`, so the stack now starts a dedicated `moby/buildkit` service and passes that env var into the API
-- Fixed the API runtime image so Docker CLI calls come from a copied `docker:cli` binary instead of a heavy `docker.io` package install
-- Stopped here because end-to-end deploy completion is currently blocked by very slow external downloads during clone and Railpack's `mise` bootstrap, which repeatedly exceeds the acceptable local verification window
+- Verified `POST /api/deployments` for the bundled sample repo returns `201` and that logs stream live during clone and build
+- Fixed the slow and flaky first-run path by seeding a local registry-backed Railpack Node base image and injecting a temporary Railpack config for npm-based Node repos during build
+- Fixed Caddy admin route registration by allowing the in-stack admin origin and sending the matching `Origin` header from the API
+- Verified the bundled sample deployment now reaches `running`, the generated `/app-<id>/` URL returns the sample app HTML, and persisted logs remain accessible after the deployment completes
 
 ---
 

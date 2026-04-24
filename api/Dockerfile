@@ -1,6 +1,7 @@
 FROM node:20-bookworm-slim AS builder
 
 ARG RAILPACK_VERSION=v0.23.0
+ARG MISE_VERSION=v2026.3.17
 ARG TARGETARCH
 
 RUN apt-get update \
@@ -37,6 +38,8 @@ FROM docker:27-cli AS dockercli
 
 FROM node:20-bookworm-slim AS runner
 
+ARG MISE_VERSION=v2026.3.17
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
       bash \
@@ -45,6 +48,9 @@ RUN apt-get update \
       git \
       wget \
     && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL -o /usr/local/bin/mise "https://github.com/jdx/mise/releases/download/${MISE_VERSION}/mise-${MISE_VERSION}-linux-x64" \
+    && chmod +x /usr/local/bin/mise
 
 WORKDIR /app
 

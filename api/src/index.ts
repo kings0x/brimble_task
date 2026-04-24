@@ -34,6 +34,8 @@ function readConfig(): AppConfig {
     deployBaseUrl: process.env.DEPLOY_BASE_URL ?? 'http://localhost',
     portRangeStart: readNumberEnv(process.env.PORT_RANGE_START, 4000),
     buildkitHost: process.env.BUILDKIT_HOST ?? 'docker-container://buildkit',
+    railpackBuilderImage: process.env.RAILPACK_BUILDER_IMAGE ?? null,
+    railpackRuntimeImage: process.env.RAILPACK_RUNTIME_IMAGE ?? null,
   }
 }
 
