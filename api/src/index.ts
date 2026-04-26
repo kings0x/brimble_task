@@ -10,6 +10,7 @@ import { createSSEManager } from './lib/sse.js'
 import { createPipeline } from './pipeline/index.js'
 import { createDeploymentsRouter } from './routes/deployments.js'
 import { createLogsRouter } from './routes/logs.js'
+import { createProjectsRouter } from './routes/projects.js'
 import type { AppConfig } from './types.js'
 
 const INTERRUPTED_DEPLOYMENT_STATUSES = new Set(['pending', 'building', 'deploying'])
@@ -87,6 +88,13 @@ app.get('/health', (c) =>
   }),
 )
 
+app.route(
+  '/projects',
+  createProjectsRouter({
+    pipeline,
+    queries,
+  }),
+)
 app.route(
   '/deployments',
   createDeploymentsRouter({

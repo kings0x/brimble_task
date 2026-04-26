@@ -24,6 +24,12 @@ function isCreateDeploymentBody(value: unknown): value is { gitUrl: string } {
   )
 }
 
+function inferProjectName(gitUrl: string): string {
+  const trimmed = gitUrl.trim().replace(/\/+$/, '')
+  const lastSegment = trimmed.split('/').pop() ?? 'project'
+  return lastSegment.replace(/\.git$/i, '') || 'project'
+}
+
 export function createDeploymentsRouter({
   pipeline,
   queries,
@@ -37,11 +43,21 @@ export function createDeploymentsRouter({
       return c.json({ error: 'Request body must include a non-empty gitUrl string.' }, 400)
     }
 
+    const gitUrl = body.gitUrl.trim()
+    const now = Date.now()
+    const project = queries.createProject({
+      id: uuidv4(),
+      name: inferProjectName(gitUrl),
+      git_url: gitUrl,
+      created_at: now,
+      updated_at: now,
+    })
     const deployment = queries.createDeployment({
       id: uuidv4(),
-      git_url: body.gitUrl.trim(),
+      project_id: project.id,
+      git_url: gitUrl,
       status: 'pending',
-      created_at: Date.now(),
+      created_at: now,
     })
 
     void pipeline.runPipeline(deployment.id, deployment.git_url)

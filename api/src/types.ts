@@ -5,8 +5,26 @@ export type DeploymentStatus =
   | 'running'
   | 'failed'
 
+export interface Project {
+  id: string
+  name: string
+  git_url: string
+  created_at: number
+  updated_at: number
+}
+
+export interface ProjectSummary extends Project {
+  deployment_count: number
+  latest_deployment_id: string | null
+  latest_status: DeploymentStatus | null
+  latest_url: string | null
+  latest_error: string | null
+  latest_deployed_at: number | null
+}
+
 export interface Deployment {
   id: string
+  project_id: string
   git_url: string
   status: DeploymentStatus
   image_tag: string | null
@@ -23,8 +41,17 @@ export interface LogLine {
   created_at: number
 }
 
+export interface CreateProjectInput {
+  id: string
+  name: string
+  git_url: string
+  created_at: number
+  updated_at: number
+}
+
 export interface CreateDeploymentInput {
   id: string
+  project_id: string
   git_url: string
   status: DeploymentStatus
   created_at: number

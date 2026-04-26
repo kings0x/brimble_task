@@ -1,11 +1,24 @@
 import type Database from 'better-sqlite3'
 
-import type { CreateDeploymentInput, Deployment, DeploymentStatus, LogLine } from '../types.js'
+import type {
+  CreateDeploymentInput,
+  CreateProjectInput,
+  Deployment,
+  DeploymentStatus,
+  LogLine,
+  Project,
+  ProjectSummary,
+} from '../types.js'
 
 export interface Queries {
+  createProject(project: CreateProjectInput): Project
+  getProject(id: string): Project | undefined
+  getAllProjects(): ProjectSummary[]
+  deleteProject(id: string): void
   createDeployment(deployment: CreateDeploymentInput): Deployment
   getDeployment(id: string): Deployment | undefined
   getAllDeployments(): Deployment[]
+  getDeploymentsForProject(projectId: string): Deployment[]
   updateStatus(id: string, status: DeploymentStatus): void
   updateDeploymentBuild(id: string, imageTag: string): void
   updateDeploymentRun(id: string, port: number): void
@@ -16,14 +29,99 @@ export interface Queries {
 }
 
 export function createQueries(db: Database.Database): Queries {
+  const createProjectStatement = db.prepare(`
+    INSERT INTO projects (
+      id,
+      name,
+      git_url,
+      created_at,
+      updated_at
+    ) VALUES (
+      @id,
+      @name,
+      @git_url,
+      @created_at,
+      @updated_at
+    )
+  `)
+
+  const getProjectStatement = db.prepare(`
+    SELECT
+      id,
+      name,
+      git_url,
+      created_at,
+      updated_at
+    FROM projects
+    WHERE id = ?
+  `)
+
+  const getAllProjectsStatement = db.prepare(`
+    SELECT
+      p.id,
+      p.name,
+      p.git_url,
+      p.created_at,
+      p.updated_at,
+      (
+        SELECT COUNT(*)
+        FROM deployments d
+        WHERE d.project_id = p.id
+      ) AS deployment_count,
+      (
+        SELECT d.id
+        FROM deployments d
+        WHERE d.project_id = p.id
+        ORDER BY d.created_at DESC, d.id DESC
+        LIMIT 1
+      ) AS latest_deployment_id,
+      (
+        SELECT d.status
+        FROM deployments d
+        WHERE d.project_id = p.id
+        ORDER BY d.created_at DESC, d.id DESC
+        LIMIT 1
+      ) AS latest_status,
+      (
+        SELECT d.url
+        FROM deployments d
+        WHERE d.project_id = p.id
+        ORDER BY d.created_at DESC, d.id DESC
+        LIMIT 1
+      ) AS latest_url,
+      (
+        SELECT d.error
+        FROM deployments d
+        WHERE d.project_id = p.id
+        ORDER BY d.created_at DESC, d.id DESC
+        LIMIT 1
+      ) AS latest_error,
+      (
+        SELECT d.created_at
+        FROM deployments d
+        WHERE d.project_id = p.id
+        ORDER BY d.created_at DESC, d.id DESC
+        LIMIT 1
+      ) AS latest_deployed_at
+    FROM projects p
+    ORDER BY p.updated_at DESC, p.created_at DESC
+  `)
+
+  const deleteProjectStatement = db.prepare(`
+    DELETE FROM projects
+    WHERE id = ?
+  `)
+
   const createDeploymentStatement = db.prepare(`
     INSERT INTO deployments (
       id,
+      project_id,
       git_url,
       status,
       created_at
     ) VALUES (
       @id,
+      @project_id,
       @git_url,
       @status,
       @created_at
@@ -33,6 +131,7 @@ export function createQueries(db: Database.Database): Queries {
   const getDeploymentStatement = db.prepare(`
     SELECT
       id,
+      project_id,
       git_url,
       status,
       image_tag,
@@ -47,6 +146,7 @@ export function createQueries(db: Database.Database): Queries {
   const getAllDeploymentsStatement = db.prepare(`
     SELECT
       id,
+      project_id,
       git_url,
       status,
       image_tag,
@@ -55,7 +155,29 @@ export function createQueries(db: Database.Database): Queries {
       error,
       created_at
     FROM deployments
-    ORDER BY created_at DESC
+    ORDER BY created_at DESC, id DESC
+  `)
+
+  const getDeploymentsForProjectStatement = db.prepare(`
+    SELECT
+      id,
+      project_id,
+      git_url,
+      status,
+      image_tag,
+      port,
+      url,
+      error,
+      created_at
+    FROM deployments
+    WHERE project_id = ?
+    ORDER BY created_at DESC, id DESC
+  `)
+
+  const updateProjectTimestampStatement = db.prepare(`
+    UPDATE projects
+    SET updated_at = @updated_at
+    WHERE id = @id
   `)
 
   const updateStatusStatement = db.prepare(`
@@ -121,16 +243,42 @@ export function createQueries(db: Database.Database): Queries {
     ORDER BY created_at ASC, id ASC
   `)
 
-  return {
-    createDeployment(deployment) {
+  const createDeploymentWithProjectTouch = db.transaction(
+    (deployment: CreateDeploymentInput): Deployment => {
       createDeploymentStatement.run(deployment)
+      updateProjectTimestampStatement.run({
+        id: deployment.project_id,
+        updated_at: deployment.created_at,
+      })
       return getDeploymentStatement.get(deployment.id) as Deployment
+    },
+  )
+
+  return {
+    createProject(project) {
+      createProjectStatement.run(project)
+      return getProjectStatement.get(project.id) as Project
+    },
+    getProject(id) {
+      return getProjectStatement.get(id) as Project | undefined
+    },
+    getAllProjects() {
+      return getAllProjectsStatement.all() as ProjectSummary[]
+    },
+    deleteProject(id) {
+      deleteProjectStatement.run(id)
+    },
+    createDeployment(deployment) {
+      return createDeploymentWithProjectTouch(deployment)
     },
     getDeployment(id) {
       return getDeploymentStatement.get(id) as Deployment | undefined
     },
     getAllDeployments() {
       return getAllDeploymentsStatement.all() as Deployment[]
+    },
+    getDeploymentsForProject(projectId) {
+      return getDeploymentsForProjectStatement.all(projectId) as Deployment[]
     },
     updateStatus(id, status) {
       updateStatusStatement.run({ id, status })

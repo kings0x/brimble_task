@@ -10,9 +10,9 @@
 A TypeScript HTTP server built with Hono. It does four things:
 
 1. Receives deployment requests from the frontend
-2. Orchestrates the full build pipeline (clone → build → run → route)
-3. Streams live build logs to the frontend over SSE
-4. Persists deployment state and logs in SQLite
+2. Persists projects, their deployments, and build logs in SQLite
+3. Orchestrates the full build pipeline (clone → build → run → route)
+4. Streams live build logs to the frontend over SSE
 
 ---
 
@@ -26,13 +26,14 @@ api/
 ├── tsconfig.json                 ← TypeScript strict config
 └── src/
     ├── index.ts                  ← server entry point
-    ├── types.ts                  ← shared types
+    ├── types.ts                  ← shared project/deployment/log types
     ├── db/
     │   ├── client.ts             ← SQLite connection
     │   ├── migrations.ts         ← schema creation
     │   └── queries.ts            ← ALL SQL statements
     ├── routes/
-    │   ├── deployments.ts        ← deployment CRUD endpoints
+    │   ├── projects.ts           ← project create/list/detail/redeploy endpoints
+    │   ├── deployments.ts        ← deployment detail endpoint
     │   └── logs.ts               ← SSE log streaming endpoint
     ├── pipeline/
     │   ├── index.ts              ← pipeline orchestrator
@@ -65,6 +66,14 @@ All env vars are read here and passed down or set as module-level constants. Nev
 All TypeScript types shared across the API. Nothing defines its own inline types.
 
 ```typescript
+export interface Project {
+  id: string
+  name: string
+  git_url: string
+  created_at: number
+  updated_at: number
+}
+
 export type DeploymentStatus =
   | 'pending'
   | 'building'
@@ -74,6 +83,7 @@ export type DeploymentStatus =
 
 export interface Deployment {
   id: string
+  project_id: string
   git_url: string
   status: DeploymentStatus
   image_tag: string | null
@@ -105,24 +115,34 @@ export const db = new Database(DB_PATH)
 db.pragma('journal_mode = WAL')  // better concurrent read performance
 ```
 
-WAL mode is important — it allows reads while a write is happening, which matters because the pipeline writes logs while routes are reading them.
+WAL mode is important — it allows reads while a write is happening, which matters because the pipeline writes logs while routes are reading them. Foreign keys are also enabled so project deletes cascade safely through deployments and logs.
 
 ### `src/db/migrations.ts`
 Runs `CREATE TABLE IF NOT EXISTS` for both tables on startup. Called once from `index.ts`.
 
-**Never** drop and recreate tables. Always use `IF NOT EXISTS`.
+The migrations create the project-first schema and reset the old deployment-only schema if it is still present from earlier local sessions.
 
 Tables:
 ```sql
+CREATE TABLE IF NOT EXISTS projects (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  git_url     TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS deployments (
   id          TEXT PRIMARY KEY,
+  project_id  TEXT NOT NULL,
   git_url     TEXT NOT NULL,
   status      TEXT NOT NULL DEFAULT 'pending',
   image_tag   TEXT,
   port        INTEGER,
   url         TEXT,
   error       TEXT,
-  created_at  INTEGER NOT NULL
+  created_at  INTEGER NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS logs (
@@ -139,13 +159,18 @@ CREATE TABLE IF NOT EXISTS logs (
 Exports (all as functions, using `better-sqlite3` prepared statements):
 
 ```typescript
+// Projects
+createProject(project: CreateProjectInput): Project
+getProject(id: string): Project | undefined
+getAllProjects(): ProjectSummary[]
+
 // Deployments
-createDeployment(deployment: Omit<Deployment, 'image_tag' | 'port' | 'url' | 'error'>): void
+createDeployment(deployment: CreateDeploymentInput): Deployment
 getDeployment(id: string): Deployment | undefined
-getAllDeployments(): Deployment[]
+getDeploymentsForProject(projectId: string): Deployment[]
 updateStatus(id: string, status: DeploymentStatus): void
 updateDeploymentBuild(id: string, imageTag: string): void
-updateDeploymentRun(id: string, port: number, containerId: string): void
+updateDeploymentRun(id: string, port: number): void
 updateDeploymentUrl(id: string, url: string): void
 setDeploymentError(id: string, error: string): void
 
@@ -162,20 +187,31 @@ Use `db.prepare(...).run(...)` for writes, `db.prepare(...).get(...)` for single
 
 ## Routes (`src/routes/`)
 
+### `src/routes/projects.ts`
+Project-first endpoints:
+
+**`POST /projects`**
+- Body: `{ name: string, gitUrl: string }`
+- Creates the project row and its first deployment row together
+- Fires `runPipeline(deployment.id, gitUrl)` without awaiting it
+- Returns both the created project and deployment
+
+**`GET /projects`**
+- Returns workspace project summaries ordered by `updated_at DESC`
+- Each summary includes deployment count plus latest deployment status/url/error
+
+**`GET /projects/:id`**
+- Returns the project record
+
+**`GET /projects/:id/deployments`**
+- Returns only that project's deployment history
+
+**`POST /projects/:id/redeploy`**
+- Creates a new deployment for the same project using the saved `git_url`
+- Fires the pipeline for the new deployment
+
 ### `src/routes/deployments.ts`
-Three endpoints:
-
-**`POST /deployments`**
-- Body: `{ gitUrl: string }`
-- Validate gitUrl exists and is a non-empty string
-- Generate UUID for id
-- Call `queries.createDeployment(...)`
-- Fire `runPipeline(id, gitUrl)` — **do not await**. Pipeline runs async.
-- Return `201` with the created deployment object
-
-**`GET /deployments`**
-- Call `queries.getAllDeployments()`
-- Return `200` with array
+Single endpoint:
 
 **`GET /deployments/:id`**
 - Call `queries.getDeployment(id)`
@@ -219,7 +255,7 @@ export async function runPipeline(deploymentId: string, gitUrl: string): Promise
 Sequence with status transitions:
 ```
 1. queries.updateStatus(id, 'building')
-   sse.broadcast(id, 'Starting pipeline...')
+   sse.broadcast(id, 'Starting deployment pipeline')
 
 2. const repoPath = await cloneRepo(deploymentId, gitUrl)
    sse.broadcast(id, 'Repository cloned')
