@@ -1,11 +1,18 @@
-import { exec } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 
-const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
 
-async function runDockerCommand(command: string): Promise<string> {
+export interface StreamDockerCommandOptions {
+  cwd?: string
+  env?: NodeJS.ProcessEnv
+  onLine?: (line: string) => Promise<void> | void
+}
+
+async function runDockerCommand(args: string[]): Promise<string> {
   try {
-    const { stdout } = await execAsync(command)
+    const { stdout } = await execFileAsync('docker', args)
     return stdout.trim()
   } catch (error) {
     const message =
@@ -14,10 +21,83 @@ async function runDockerCommand(command: string): Promise<string> {
   }
 }
 
+async function collectStreamLines(
+  stream: NodeJS.ReadableStream | null,
+  outputLines: string[],
+  onLine?: (line: string) => Promise<void> | void,
+): Promise<void> {
+  if (!stream) {
+    return
+  }
+
+  const linePromises: Array<Promise<unknown>> = []
+  const reader = createInterface({ input: stream })
+
+  reader.on('line', (line) => {
+    if (!line.trim()) {
+      return
+    }
+
+    outputLines.push(line)
+
+    if (onLine) {
+      linePromises.push(Promise.resolve(onLine(line)))
+    }
+  })
+
+  await new Promise<void>((resolve) => {
+    reader.on('close', () => resolve())
+  })
+
+  await Promise.allSettled(linePromises)
+}
+
+export async function streamDockerCommand(
+  args: string[],
+  options: StreamDockerCommandOptions = {},
+): Promise<{ exitCode: number; outputLines: string[] }> {
+  const child = spawn('docker', args, {
+    cwd: options.cwd,
+    env: options.env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+
+  const outputLines: string[] = []
+  const stdoutPromise = collectStreamLines(child.stdout, outputLines, options.onLine)
+  const stderrPromise = collectStreamLines(child.stderr, outputLines, options.onLine)
+
+  const exitCode = await new Promise<number>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', (code) => resolve(code ?? 1))
+  })
+
+  await Promise.all([stdoutPromise, stderrPromise])
+
+  return {
+    exitCode,
+    outputLines,
+  }
+}
+
+export async function getBuildxVersion(): Promise<string | null> {
+  try {
+    const version = await runDockerCommand(['buildx', 'version'])
+    return version || null
+  } catch {
+    return null
+  }
+}
+
 export async function runContainer(imageTag: string, port: number): Promise<string> {
-  const output = await runDockerCommand(
-    `docker run -d -e PORT=3000 -p ${port}:3000 ${imageTag}`,
-  )
+  const output = await runDockerCommand([
+    'run',
+    '-d',
+    '-e',
+    'PORT=3000',
+    '-p',
+    `${port}:3000`,
+    imageTag,
+  ])
 
   if (!output) {
     throw new Error(`Docker did not return a container id for image "${imageTag}".`)
@@ -27,13 +107,13 @@ export async function runContainer(imageTag: string, port: number): Promise<stri
 }
 
 export async function stopContainer(containerId: string): Promise<void> {
-  await runDockerCommand(`docker stop ${containerId}`)
+  await runDockerCommand(['stop', containerId])
 }
 
 export async function removeContainer(containerId: string): Promise<void> {
-  await runDockerCommand(`docker rm ${containerId}`)
+  await runDockerCommand(['rm', containerId])
 }
 
 export async function getContainerStatus(containerId: string): Promise<string> {
-  return runDockerCommand(`docker inspect --format "{{.State.Status}}" ${containerId}`)
+  return runDockerCommand(['inspect', '--format', '{{.State.Status}}', containerId])
 }

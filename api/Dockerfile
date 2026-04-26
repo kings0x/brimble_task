@@ -55,6 +55,8 @@ RUN curl -fsSL -o /usr/local/bin/mise "https://github.com/jdx/mise/releases/down
 WORKDIR /app
 
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
+RUN mkdir -p /usr/local/libexec/docker/cli-plugins
+COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 COPY --from=builder /usr/local/bin/railpack /usr/local/bin/railpack
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist

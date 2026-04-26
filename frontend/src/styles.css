@@ -432,13 +432,29 @@ input {
 }
 
 .log-line {
-  white-space: pre-wrap;
-  word-break: break-word;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: start;
   color: #dce6e3;
 }
 
 .log-line a {
   color: inherit;
+}
+
+.log-line-body {
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-line-ts {
+  color: rgba(220, 230, 227, 0.62);
+  font-size: 0.74rem;
+  line-height: 1.7;
+  white-space: nowrap;
+  text-align: right;
 }
 
 .log-line.warn {
@@ -497,5 +513,14 @@ input {
   .log-shell {
     padding-left: 1rem;
     padding-right: 1rem;
+  }
+
+  .log-line {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+  }
+
+  .log-line-ts {
+    text-align: left;
   }
 }

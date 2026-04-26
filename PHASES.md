@@ -436,9 +436,13 @@ useQuery({
 Add `POST /deployments/:id/redeploy` — stops current container, starts new one from same image tag. Frontend gets a redeploy button on each DeployCard.
 
 ### Phase B2 — Build Cache
-**Status:** ⬜ Not started
+**Status:** 🟨 In progress
 
-Pass `--cache-from` to Railpack builds. Store cache volume per deployment git URL. Reuse on subsequent builds from the same repo.
+Partial progress on 2026-04-25:
+- Added repo-aware npm/offline cache reuse, temporary `.dockerignore` trimming, and a stricter fallback path for stale npm lockfiles
+- Added optional Docker Buildx wiring plus a Next.js standalone-packaging path in the deployment pipeline
+- Added timestamped, color-coded deployment log rows in the frontend
+- Stopped here because the environment cannot anonymously pull the Railpack frontend image needed for the faster Buildx export path, so the pipeline still falls back to Railpack CLI image export and remains well above the 5-minute target for large Next.js repos
 
 ### Phase B3 — Graceful Shutdown
 **Status:** ⬜ Not started

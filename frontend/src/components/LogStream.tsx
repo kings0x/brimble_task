@@ -13,7 +13,17 @@ interface DecoratedLogLine {
   id: string
   line: string
   tone: LogTone
+  ts: number
   href?: string
+}
+
+function formatLogTimestamp(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], {
+    hour: 'numeric',
+    hour12: true,
+    minute: '2-digit',
+    second: '2-digit',
+  })
 }
 
 function getLogTone(line: string): LogTone {
@@ -55,32 +65,37 @@ function toDecoratedLogs(logs: LogLine[]): DecoratedLogLine[] {
     id: `${log.ts}-${index}`,
     line: log.line,
     tone: getLogTone(log.line),
+    ts: log.ts,
   }))
 }
 
-function getSummaryLines(deployment: Deployment): DecoratedLogLine[] {
+function getSummaryLines(deployment: Deployment, summaryTs: number): DecoratedLogLine[] {
   if (deployment.status === 'running' && deployment.url) {
     return [
       {
         id: `summary-top-${deployment.id}`,
         line: '===========================',
         tone: 'summary',
+        ts: summaryTs,
       },
       {
         id: `summary-success-${deployment.id}`,
         line: 'BUILD SUCCESSFUL',
         tone: 'success',
+        ts: summaryTs,
       },
       {
         id: `summary-link-${deployment.id}`,
         line: deployment.url,
         tone: 'success',
+        ts: summaryTs,
         href: deployment.url,
       },
       {
         id: `summary-bottom-${deployment.id}`,
         line: '===========================',
         tone: 'summary',
+        ts: summaryTs,
       },
     ]
   }
@@ -91,11 +106,13 @@ function getSummaryLines(deployment: Deployment): DecoratedLogLine[] {
         id: `summary-top-${deployment.id}`,
         line: '===========================',
         tone: 'summary',
+        ts: summaryTs,
       },
       {
         id: `summary-failure-${deployment.id}`,
         line: 'DEPLOYMENT FAILED',
         tone: 'error',
+        ts: summaryTs,
       },
       ...(deployment.error
         ? [
@@ -103,6 +120,7 @@ function getSummaryLines(deployment: Deployment): DecoratedLogLine[] {
               id: `summary-error-${deployment.id}`,
               line: deployment.error,
               tone: 'error' as const,
+              ts: summaryTs,
             },
           ]
         : []),
@@ -110,6 +128,7 @@ function getSummaryLines(deployment: Deployment): DecoratedLogLine[] {
         id: `summary-bottom-${deployment.id}`,
         line: '===========================',
         tone: 'summary',
+        ts: summaryTs,
       },
     ]
   }
@@ -120,7 +139,8 @@ function getSummaryLines(deployment: Deployment): DecoratedLogLine[] {
 export function LogStream({ deployment }: LogStreamProps) {
   const logs = useLogStream(deployment.id)
   const logContainerRef = useRef<HTMLDivElement | null>(null)
-  const decoratedLogs = [...toDecoratedLogs(logs), ...getSummaryLines(deployment)]
+  const summaryTs = logs[logs.length - 1]?.ts ?? Date.now()
+  const decoratedLogs = [...toDecoratedLogs(logs), ...getSummaryLines(deployment, summaryTs)]
 
   useEffect(() => {
     const node = logContainerRef.current
@@ -140,13 +160,16 @@ export function LogStream({ deployment }: LogStreamProps) {
         ) : (
           decoratedLogs.map((log) => (
             <div key={log.id} className={`log-line ${log.tone}`}>
-              {log.href ? (
-                <a href={log.href} target="_blank" rel="noreferrer">
-                  {log.line}
-                </a>
-              ) : (
-                log.line
-              )}
+              <span className="log-line-body">
+                {log.href ? (
+                  <a href={log.href} target="_blank" rel="noreferrer">
+                    {log.line}
+                  </a>
+                ) : (
+                  log.line
+                )}
+              </span>
+              <span className="log-line-ts">{formatLogTimestamp(log.ts)}</span>
             </div>
           ))
         )}

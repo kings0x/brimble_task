@@ -88,6 +88,9 @@ services:
       DEPLOY_BASE_URL: http://localhost
       PORT_RANGE_START: "4000"
       BUILDKIT_HOST: docker-container://buildkit
+      DEPLOY_IMAGE_REGISTRY: localhost:5000/brimble/deployments
+      BUILD_CACHE_REGISTRY: localhost:5000/brimble/build-cache
+      RAILPACK_FRONTEND_IMAGE: ""
       RAILPACK_BUILDER_IMAGE: host.docker.internal:5000/brimble/railpack-node-base:latest
       RAILPACK_RUNTIME_IMAGE: host.docker.internal:5000/brimble/railpack-node-base:latest
     extra_hosts:

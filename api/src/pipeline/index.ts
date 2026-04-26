@@ -40,9 +40,12 @@ export function createPipeline(dependencies: PipelineDependencies) {
 
         const imageTag = await buildImage(
           deploymentId,
+          gitUrl,
           repoPath,
           sse,
-          config.buildkitHost,
+          config.deploymentImageRegistry,
+          config.buildCacheRegistry,
+          config.railpackFrontendImage,
           config.railpackBuilderImage,
           config.railpackRuntimeImage,
         )
