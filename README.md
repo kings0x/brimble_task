@@ -59,6 +59,7 @@ To make end-to-end verification reliable, `docker compose up` now also prepares 
 - Route removal and container lifecycle management for redeploys and rollbacks.
 - Better empty, retry, and reconnect states in the frontend around long-running builds.
 - Automated API and UI smoke tests around the core deployment flow.
+- Background job with a bounded queue to process deployments efficiently
 
 ## Rough Time Spent
 
