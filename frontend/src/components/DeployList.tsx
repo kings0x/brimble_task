@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { getDeployments } from '../api/client'
@@ -7,14 +7,25 @@ import { DeployCard } from './DeployCard'
 
 interface DeployListProps {
   selectedDeploymentId: string | null
+  onLogOpen(deploymentId: string): void
   onSelect(deploymentId: string | null): void
 }
 
 function isActiveDeployment(deployment: Deployment): boolean {
-  return deployment.status === 'pending' || deployment.status === 'building' || deployment.status === 'deploying'
+  return (
+    deployment.status === 'pending' ||
+    deployment.status === 'building' ||
+    deployment.status === 'deploying'
+  )
 }
 
-export function DeployList({ selectedDeploymentId, onSelect }: DeployListProps) {
+export function DeployList({
+  selectedDeploymentId,
+  onLogOpen,
+  onSelect,
+}: DeployListProps) {
+  const [search, setSearch] = useState('')
+
   const deploymentsQuery = useQuery({
     queryKey: ['deployments'],
     queryFn: getDeployments,
@@ -37,41 +48,67 @@ export function DeployList({ selectedDeploymentId, onSelect }: DeployListProps) 
     }
   }, [deploymentsQuery.data, onSelect, selectedDeploymentId])
 
+  const filteredDeployments = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase()
+
+    if (!normalizedSearch) {
+      return deploymentsQuery.data ?? []
+    }
+
+    return (deploymentsQuery.data ?? []).filter(
+      (deployment) =>
+        deployment.git_url.toLowerCase().includes(normalizedSearch) ||
+        deployment.status.toLowerCase().includes(normalizedSearch),
+    )
+  }, [deploymentsQuery.data, search])
+
   return (
-    <div className="panel">
-      <div className="panel-inner">
-        <h2 className="panel-title">Deployments</h2>
-        <p className="panel-copy">
-          Newest deployments appear first. Active deployments poll every two seconds
-          so status changes and live URLs surface automatically.
-        </p>
-
-        {deploymentsQuery.isLoading ? (
-          <div className="loading-state">Loading deployments...</div>
-        ) : null}
-
-        {deploymentsQuery.isError ? (
-          <p className="error-text">{deploymentsQuery.error.message}</p>
-        ) : null}
-
-        {!deploymentsQuery.isLoading &&
-        !deploymentsQuery.isError &&
-        deploymentsQuery.data?.length === 0 ? (
-          <div className="empty-state">
-            No deployments yet. Submit a repository above to start the first pipeline run.
-          </div>
-        ) : null}
-
-        <div className="deployment-list">
-          {deploymentsQuery.data?.map((deployment) => (
-            <DeployCard
-              key={deployment.id}
-              deployment={deployment}
-              isSelected={deployment.id === selectedDeploymentId}
-              onSelect={(deploymentId) => onSelect(deploymentId || null)}
-            />
-          ))}
+    <div className="main" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+      <div className="page-title">Deployment history</div>
+      <div className="page-subtitle">
+        View the deployment history for this project including status, duration and
+        all deployment details.
+      </div>
+      <div className="filters">
+        <div className="search-wrap">
+          <span className="search-icon">🔍</span>
+          <input
+            className="search-input"
+            placeholder="Search by git URL or status..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
         </div>
+        <button className="filter-btn" type="button">
+          Production ▾
+        </button>
+        <button className="filter-btn" type="button">
+          Status ▾
+        </button>
+      </div>
+      {deploymentsQuery.isLoading ? (
+        <div style={{ color: '#555', fontSize: '13px' }}>Loading deployments...</div>
+      ) : null}
+      {deploymentsQuery.isError ? (
+        <p style={{ color: '#f87171', fontSize: '13px' }}>
+          {deploymentsQuery.error.message}
+        </p>
+      ) : null}
+      {deploymentsQuery.data?.length === 0 ? (
+        <div style={{ color: '#555', fontSize: '13px', padding: '20px 0' }}>
+          No deployments yet. Create a project above to start.
+        </div>
+      ) : null}
+      <div>
+        {filteredDeployments.map((deployment) => (
+          <DeployCard
+            key={deployment.id}
+            deployment={deployment}
+            isSelected={deployment.id === selectedDeploymentId}
+            onLogOpen={onLogOpen}
+            onSelect={(deploymentId) => onSelect(deploymentId || null)}
+          />
+        ))}
       </div>
     </div>
   )
