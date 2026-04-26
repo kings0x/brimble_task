@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS logs (
 - Added startup migrations for `deployments` and `logs` in `api/src/db/migrations.ts`
 - Implemented all deployment and log prepared statements in `api/src/db/queries.ts`
 - Added a root `.gitignore` for generated artifacts and the local-only markdown docs you asked to exclude
+- Follow-up on 2026-04-26: converted the local schema to a project-first model with `projects`, project-linked `deployments`, and automatic reset of the old deployment-only local DB layout
 
 ---
 
@@ -351,6 +352,7 @@ useQuery({
 - Wired the deployment list to TanStack Query polling and the log panel to EventSource with duplicate-line protection during reconnects
 - Rebuilt the frontend after the UI implementation to keep the app compiling cleanly
 - Follow-up on 2026-04-26: migrated the dashboard shell to the Brimble-style topbar, tabbar, create modal, deployment rows, and slide-up log overlay while preserving the existing API, polling, and SSE behavior
+- Follow-up on 2026-04-26: realigned the UI around `workspace -> project -> deployments`, so Create now persists a project name, creates the project plus its first deployment, and keeps redeploys inside that project's history
 
 ---
 

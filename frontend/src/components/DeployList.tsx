@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
-import { getDeployments } from '../api/client'
+import { getProjectDeployments } from '../api/client'
 import type { Deployment } from '../types'
 import { DeployCard } from './DeployCard'
 
 interface DeployListProps {
+  projectId: string
   selectedDeploymentId: string | null
   onLogOpen(deploymentId: string): void
   onSelect(deploymentId: string | null): void
@@ -20,6 +21,7 @@ function isActiveDeployment(deployment: Deployment): boolean {
 }
 
 export function DeployList({
+  projectId,
   selectedDeploymentId,
   onLogOpen,
   onSelect,
@@ -27,8 +29,8 @@ export function DeployList({
   const [search, setSearch] = useState('')
 
   const deploymentsQuery = useQuery({
-    queryKey: ['deployments'],
-    queryFn: getDeployments,
+    queryKey: ['project-deployments', projectId],
+    queryFn: () => getProjectDeployments(projectId),
     refetchInterval: (query) =>
       query.state.data?.some((deployment) => isActiveDeployment(deployment)) ? 2000 : false,
   })
@@ -96,7 +98,7 @@ export function DeployList({
       ) : null}
       {deploymentsQuery.data?.length === 0 ? (
         <div style={{ color: '#555', fontSize: '13px', padding: '20px 0' }}>
-          No deployments yet. Create a project above to start.
+          No deployments yet for this project. Redeploy to create the next run.
         </div>
       ) : null}
       <div>

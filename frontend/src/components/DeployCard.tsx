@@ -130,10 +130,10 @@ export function DeployCard({
                 ? 'Copied'
                 : copyState === 'failed'
                   ? 'Copy failed'
-                  : 'Copy URL'
+                  : 'Copy link'
             }
           >
-            📋
+            Copy
           </span>
         </div>
         <div className="deploy-env">PRODUCTION</div>
@@ -158,12 +158,12 @@ export function DeployCard({
           )}
           {statusLabel}
         </div>
-        <div className="deploy-duration">{deployment.image_tag ?? '—'}</div>
+        <div className="deploy-duration">{deployment.image_tag ?? '-'}</div>
       </div>
 
       <div className="deploy-col-commit">
         <div className="commit-msg">{deployment.error ?? 'Deployment pipeline'}</div>
-        <div className="commit-branch">🔀 {deployment.git_url}</div>
+        <div className="commit-branch">Repo: {deployment.git_url}</div>
       </div>
 
       <div className="deploy-col-meta">
@@ -172,7 +172,7 @@ export function DeployCard({
       </div>
 
       <button className="deploy-menu-btn" type="button" onClick={toggleMenu}>
-        ⋮
+        ...
       </button>
       {menuOpen ? (
         <div className="deploy-dropdown open">
@@ -185,25 +185,23 @@ export function DeployCard({
                 setMenuOpen(false)
               }}
             >
-              ↗ Visit site
+              Open app
             </div>
           ) : null}
           <div className="deploy-dd-item" onClick={handleCopyLink}>
-            📋 {copyState === 'copied' ? 'Copied' : 'Copy URL'}
+            {copyState === 'copied' ? 'Copied' : 'Copy link'}
           </div>
-          {deployment.url ? (
-            <div
-              className="deploy-dd-item"
-              onClick={(event) => {
-                event.stopPropagation()
-                onSelect(deployment.id)
-                onLogOpen(deployment.id)
-                setMenuOpen(false)
-              }}
-            >
-              📋 View logs
-            </div>
-          ) : null}
+          <div
+            className="deploy-dd-item"
+            onClick={(event) => {
+              event.stopPropagation()
+              onSelect(deployment.id)
+              onLogOpen(deployment.id)
+              setMenuOpen(false)
+            }}
+          >
+            View logs
+          </div>
         </div>
       ) : null}
     </div>

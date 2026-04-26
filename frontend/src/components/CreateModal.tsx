@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { createDeployment } from '../api/client'
+import { createProject } from '../api/client'
 
 interface CreateModalProps {
   onClose(): void
-  onDeployed(deploymentId: string): void
+  onCreated(projectId: string, deploymentId: string): void
 }
 
-export function CreateModal({ onClose, onDeployed }: CreateModalProps) {
+export function CreateModal({ onClose, onCreated }: CreateModalProps) {
   const queryClient = useQueryClient()
   const [gitUrl, setGitUrl] = useState('')
   const [projectName, setProjectName] = useState('')
@@ -16,36 +16,48 @@ export function CreateModal({ onClose, onDeployed }: CreateModalProps) {
   const [localError, setLocalError] = useState<string | null>(null)
 
   const mutation = useMutation({
-    mutationFn: createDeployment,
-    onSuccess: async (deployment) => {
-      await queryClient.invalidateQueries({ queryKey: ['deployments'] })
-      onDeployed(deployment.id)
+    mutationFn: ({ name, gitUrl }: { name: string; gitUrl: string }) =>
+      createProject(name, gitUrl),
+    onSuccess: async ({ project, deployment }) => {
+      await queryClient.invalidateQueries({ queryKey: ['projects'] })
+      await queryClient.invalidateQueries({ queryKey: ['project', project.id] })
+      await queryClient.invalidateQueries({ queryKey: ['project-deployments', project.id] })
+      onCreated(project.id, deployment.id)
     },
   })
 
-  async function handleDeploy() {
+  function handleDeploy() {
+    const trimmedProjectName = projectName.trim()
     const trimmedGitUrl = gitUrl.trim()
+
+    if (!trimmedProjectName) {
+      setLocalError('Give the project a name before deploying it.')
+      return
+    }
 
     if (!trimmedGitUrl) {
       setLocalError(
         selectedFolder
-          ? 'Folder import is UI-only in this migration. Paste a GitHub repository URL to deploy.'
-          : 'Paste a GitHub repository URL to start a deployment.',
+          ? 'Folder import is UI-only right now. Paste a GitHub repository URL to deploy.'
+          : 'Paste a GitHub repository URL to start the first deployment.',
       )
       return
     }
 
     setLocalError(null)
-    mutation.mutate(trimmedGitUrl)
+    mutation.mutate({
+      name: trimmedProjectName,
+      gitUrl: trimmedGitUrl,
+    })
   }
 
   return (
-    <div className="modal-overlay open" onClick={onClose}>
+    <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <div className="modal-title">New Project</div>
           <button className="modal-close" type="button" onClick={onClose}>
-            ×
+            x
           </button>
         </div>
         <div className="modal-divider" />
@@ -85,23 +97,21 @@ export function CreateModal({ onClose, onDeployed }: CreateModalProps) {
               setLocalError(null)
             }}
           >
-            {selectedFolder ? '📁 Folder selected (UI only)' : '📁 Select folder from your system'}
+            {selectedFolder ? 'Folder selected (UI only)' : 'Select folder from your system'}
           </button>
         </div>
         <div className="modal-footer">
           <button className="modal-btn-cancel" type="button" onClick={onClose}>
             Cancel
           </button>
-          {(gitUrl.trim() || projectName.trim()) && (
-            <button
-              className="modal-btn-deploy"
-              type="button"
-              onClick={handleDeploy}
-              disabled={mutation.isPending}
-            >
-              ↓ {mutation.isPending ? 'Deploying...' : 'Deploy'}
-            </button>
-          )}
+          <button
+            className="modal-btn-deploy"
+            type="button"
+            onClick={handleDeploy}
+            disabled={mutation.isPending}
+          >
+            {mutation.isPending ? 'Deploying...' : 'Deploy'}
+          </button>
         </div>
         {mutation.isError ? (
           <p style={{ color: '#f87171', padding: '0 20px 12px', fontSize: '13px' }}>

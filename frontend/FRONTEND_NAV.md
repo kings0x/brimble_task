@@ -7,12 +7,15 @@
 
 ## What the Frontend Is
 
-A single-page React app built with Vite and TanStack. One route (`/`), one page.
+A single-page React app built with Vite and TanStack. One route (`/`) with two product views inside it:
+- the workspace projects view
+- the per-project detail view
 
-The page does three things:
-1. Lets a user submit a GitHub URL to deploy
-2. Shows all deployments and their current status
-3. Streams live build logs for any deployment
+The frontend now does four things:
+1. Lets a user create a project with a name and GitHub URL
+2. Shows all projects in the workspace
+3. Shows project details, secrets placeholder state, and deployment history for the selected project
+4. Streams live build logs for any deployment
 
 ---
 
@@ -28,18 +31,18 @@ frontend/
 └── src/
     ├── main.tsx                 <- entry point
     ├── router.tsx               <- TanStack Router definition
-    ├── types.ts                 <- shared types
+    ├── types.ts                 <- shared project/deployment/log types
     ├── api/
-    │   └── client.ts            <- ALL API calls
+    │   └── client.ts            <- ALL project/deployment API calls
     ├── hooks/
     │   └── useLogStream.ts      <- SSE hook
     ├── components/
-    │   ├── CreateModal.tsx      <- new project modal
-    │   ├── DeployList.tsx       <- deployments list
+    │   ├── CreateModal.tsx      <- create project + first deployment modal
+    │   ├── DeployList.tsx       <- project-scoped deployments list
     │   ├── DeployCard.tsx       <- single deployment row
     │   └── LogPanelOverlay.tsx  <- slide-up deployment logs
     └── routes/
-        └── index.tsx            <- the one page
+        └── index.tsx            <- workspace and project detail views
 ```
 
 ---
@@ -63,8 +66,17 @@ All TypeScript types used across the frontend. Keep them here.
 ```typescript
 type DeploymentStatus = 'pending' | 'building' | 'deploying' | 'running' | 'failed'
 
+interface Project {
+  id: string
+  name: string
+  git_url: string
+  created_at: number
+  updated_at: number
+}
+
 interface Deployment {
   id: string
+  project_id: string
   git_url: string
   status: DeploymentStatus
   image_tag: string | null
@@ -85,9 +97,12 @@ interface LogLine {
 
 Exports:
 ```typescript
-createDeployment(gitUrl: string): Promise<Deployment>
-getDeployments(): Promise<Deployment[]>
+getProjects(): Promise<ProjectSummary[]>
+getProject(id: string): Promise<Project>
+getProjectDeployments(projectId: string): Promise<Deployment[]>
 getDeployment(id: string): Promise<Deployment>
+createProject(name: string, gitUrl: string): Promise<{ project, deployment }>
+redeployProject(projectId: string): Promise<Deployment>
 ```
 
 Base URL is `/api` because Caddy proxies this to the API service.
@@ -108,24 +123,25 @@ function useLogStream(deploymentId: string | null): LogLine[]
 Modal overlay opened by the topbar `+ Create` button.
 
 - Collects a project name and GitHub URL
-- Calls `client.createDeployment(gitUrl)`
-- Invalidates the `['deployments']` query on success
-- Hands the new deployment id back to the route so the log panel can open
+- Calls `client.createProject(name, gitUrl)`
+- Invalidates `['projects']` and the new project's deployment queries on success
+- Hands the new project id and first deployment id back to the route so the project page and log panel can open
 
 ### `src/components/DeployList.tsx`
 Uses `useQuery` from TanStack Query:
 
 ```typescript
 useQuery({
-  queryKey: ['deployments'],
-  queryFn: client.getDeployments,
+  queryKey: ['project-deployments', projectId],
+  queryFn: () => client.getProjectDeployments(projectId),
   refetchInterval: (query) =>
     query.state.data?.some(isActiveDeployment) ? 2000 : false,
 })
 ```
 
-Renders a `DeployCard` for each deployment. Handles loading, error, empty, and
-search-filtered states while preserving the auto-select behavior.
+Renders a `DeployCard` for each deployment in the selected project. Handles
+loading, error, empty, and search-filtered states while preserving the
+auto-select behavior.
 
 ### `src/components/DeployCard.tsx`
 Renders a single Brimble-style deployment row:
@@ -151,22 +167,25 @@ Accepts `deploymentId: string`. Uses `useLogStream(deploymentId)`.
 - Supports copy and download actions for the current log output
 
 ### `src/routes/index.tsx`
-The one page. Layout:
+The one route. Layout is stateful:
 
 ```text
 [Topbar]
-[Tabbar]
-[DeployList]
+[Workspace Projects Grid]
+[or]
+[Project Tabbar]
+[Project Details | Secrets | DeployList]
 [CreateModal]
 [LogPanelOverlay]
-[DeleteConfirmModal]
 ```
 
 This route owns:
+- selected project state
 - selected deployment state
+- current project tab
 - modal and overlay visibility
-- redeploy and visit-site actions tied to the existing query data
-- the visual-only delete confirmation flow
+- workspace -> project navigation
+- project-scoped redeploy and visit-site actions
 
 ---
 
@@ -174,24 +193,14 @@ This route owns:
 
 ```text
 User opens CreateModal
-  -> CreateModal calls client.createDeployment
-  -> TanStack Query invalidates ['deployments']
-  -> DeployList refetches, shows new deployment (status: pending)
-  -> parent route opens LogPanelOverlay for the new deployment
+  -> CreateModal calls client.createProject
+  -> TanStack Query invalidates ['projects']
+  -> route selects the new project
+  -> parent route opens LogPanelOverlay for the new project's first deployment
   -> useLogStream subscribes to SSE output
-  -> DeployList auto-refetches every 2s while active deployments exist
-  -> Tabbar can redeploy the latest git_url or visit the first running URL
+  -> project DeployList auto-refetches every 2s while active deployments exist
+  -> Project tabbar can redeploy the same project or visit its latest running URL
 ```
-
----
-
-## Previous Structure
-
-The old inline components were replaced by:
-- `DeployForm.tsx` -> `CreateModal.tsx`
-- `LogStream.tsx` -> `LogPanelOverlay.tsx`
-
-The underlying API client, TanStack Query polling, and SSE hook stayed intact.
 
 ---
 

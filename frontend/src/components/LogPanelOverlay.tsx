@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
+import { getDeployment } from '../api/client'
 import { useLogStream } from '../hooks/useLogStream'
 import type { Deployment, LogLine } from '../types'
 
@@ -43,8 +44,7 @@ function getLogTone(line: string): LogTone {
   if (
     normalized.includes('warn') ||
     normalized.includes('warning') ||
-    normalized.includes('deprecated') ||
-    line.includes('⚠')
+    normalized.includes('deprecated')
   ) {
     return 'warn'
   }
@@ -145,11 +145,11 @@ export function LogPanelOverlay({
   const [collapsed, setCollapsed] = useState(false)
   const [copyState, setCopyState] = useState<'idle' | 'copied'>('idle')
 
-  const queryClient = useQueryClient()
-  const deployment =
-    queryClient.getQueryData<Deployment[]>(['deployments'])?.find(
-      (entry) => entry.id === deploymentId,
-    ) ?? null
+  const deploymentQuery = useQuery({
+    queryKey: ['deployment', deploymentId],
+    queryFn: () => getDeployment(deploymentId),
+  })
+  const deployment: Deployment | null = deploymentQuery.data ?? null
   const logs = useLogStream(deploymentId)
   const containerRef = useRef<HTMLDivElement | null>(null)
 
@@ -223,31 +223,33 @@ export function LogPanelOverlay({
       >
         <div className="log-panel-header">
           <div className="log-panel-title-row">
-            <div className="log-panel-title">🕐 {deployment?.git_url ?? 'Deployment logs'}</div>
+            <div className="log-panel-title">
+              Logs: {deployment?.git_url ?? 'Deployment'}
+            </div>
             <div className="log-panel-counts">
-              <span className="log-count-ok">● [{successCount}]</span>
-              <span className="log-count-err">● [{errorCount}]</span>
+              <span className="log-count-ok">[{successCount}]</span>
+              <span className="log-count-err">[{errorCount}]</span>
             </div>
           </div>
           <div className="log-panel-actions">
             <button className="log-action-btn" type="button" onClick={scrollToBottom}>
-              ↓ Bottom
+              Bottom
             </button>
             <button className="log-action-btn" type="button" onClick={handleDownload}>
-              ↓ Download
+              Download
             </button>
             <button className="log-action-btn" type="button" onClick={handleCopy}>
-              {copyState === 'copied' ? '✓ Copied!' : '📋 Copy'}
+              {copyState === 'copied' ? 'Copied' : 'Copy'}
             </button>
             <button
               className="log-action-btn"
               type="button"
               onClick={() => setCollapsed((current) => !current)}
             >
-              {collapsed ? '▼ Expand' : '▲ Collapse'}
+              {collapsed ? 'Expand' : 'Collapse'}
             </button>
             <button className="log-action-close" type="button" onClick={onClose}>
-              ×
+              x
             </button>
           </div>
         </div>
@@ -270,7 +272,7 @@ export function LogPanelOverlay({
                     {log.tone === 'success' ? <div className="log-dot-green" /> : null}
                     {log.tone === 'warn' ? <div className="log-dot-amber" /> : null}
                     {log.tone === 'error' ? (
-                      <span style={{ color: '#f87171', fontSize: 10 }}>✕</span>
+                      <span style={{ color: '#f87171', fontSize: 10 }}>x</span>
                     ) : null}
                   </div>
                   <div className="log-entry-content">
@@ -278,10 +280,27 @@ export function LogPanelOverlay({
                       <div className="log-entry-warn">{log.line}</div>
                     ) : null}
                     {log.tone === 'error' ? (
-                      <div style={{ color: '#f87171' }}>{log.line}</div>
+                      <div style={{ color: '#f87171', overflowWrap: 'anywhere' }}>
+                        {log.line}
+                      </div>
                     ) : null}
                     {log.tone === 'success' ? (
-                      <div style={{ color: '#4ade80' }}>{log.line}</div>
+                      log.href ? (
+                        <div>
+                          <a
+                            href={log.href}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: '#4ade80', overflowWrap: 'anywhere' }}
+                          >
+                            {log.line}
+                          </a>
+                        </div>
+                      ) : (
+                        <div style={{ color: '#4ade80', overflowWrap: 'anywhere' }}>
+                          {log.line}
+                        </div>
+                      )
                     ) : null}
                     {log.tone === 'summary' ? (
                       <div className="log-entry-label" style={{ color: '#555' }}>
@@ -289,20 +308,15 @@ export function LogPanelOverlay({
                       </div>
                     ) : null}
                     {log.tone === 'default' ? (
-                      log.href ? (
-                        <div className="log-entry-label">
-                          <a
-                            href={log.href}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={{ color: '#5b8eff' }}
-                          >
+                      <div className="log-entry-label">
+                        {log.href ? (
+                          <a href={log.href} target="_blank" rel="noreferrer">
                             {log.line}
                           </a>
-                        </div>
-                      ) : (
-                        <div className="log-entry-label">{log.line}</div>
-                      )
+                        ) : (
+                          log.line
+                        )}
+                      </div>
                     ) : null}
                   </div>
                   <div className="log-entry-time">{formatLogTimestamp(log.ts)}</div>

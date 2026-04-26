@@ -39,14 +39,14 @@
 | `frontend/index.html` | HTML entry point |
 | `frontend/src/main.tsx` | App entry point — QueryClientProvider + RouterProvider |
 | `frontend/src/router.tsx` | TanStack Router config — single / route |
-| `frontend/src/types.ts` | Shared frontend types: Deployment, DeploymentStatus, LogLine |
+| `frontend/src/types.ts` | Shared frontend types: Project, Deployment, DeploymentStatus, LogLine |
 | `frontend/src/api/client.ts` | ALL fetch calls live here. Nothing scattered. |
 | `frontend/src/hooks/useLogStream.ts` | SSE EventSource hook — opens stream, appends lines to state |
-| `frontend/src/components/CreateModal.tsx` | Modal for creating a new deployment from a GitHub URL |
-| `frontend/src/components/DeployList.tsx` | All deployments, auto-polling via TanStack Query |
-| `frontend/src/components/DeployCard.tsx` | Single deployment row — status, url, image tag |
+| `frontend/src/components/CreateModal.tsx` | Modal for creating a project and first deployment from a GitHub URL |
+| `frontend/src/components/DeployList.tsx` | Project-scoped deployment history with auto-polling |
+| `frontend/src/components/DeployCard.tsx` | Single deployment row — status, repo, url, image tag |
 | `frontend/src/components/LogPanelOverlay.tsx` | Slide-up live log panel with copy/download controls |
-| `frontend/src/routes/index.tsx` | The one page — composes all components |
+| `frontend/src/routes/index.tsx` | Workspace page plus per-project detail/deployment views |
 
 ---
 
@@ -61,19 +61,20 @@
 | `api/package.json` | API dependencies (Hono, better-sqlite3, uuid, tsx) |
 | `api/tsconfig.json` | TypeScript config — strict mode, ESNext |
 | `api/src/index.ts` | Hono server entry — mounts routes, /health, runs migrations |
-| `api/src/types.ts` | Shared backend types: Deployment, DeploymentStatus, LogLine |
+| `api/src/types.ts` | Shared backend types: Project, Deployment, DeploymentStatus, LogLine |
 
 ### Database Layer
 | Path | Purpose |
 |---|---|
 | `api/src/db/client.ts` | Opens SQLite connection, exports `db` instance |
-| `api/src/db/migrations.ts` | Runs CREATE TABLE IF NOT EXISTS on startup |
-| `api/src/db/queries.ts` | ALL SQL prepared statements. Nothing scattered elsewhere. |
+| `api/src/db/migrations.ts` | Runs project/deployment/log schema creation and resets old incompatible deployment-only state |
+| `api/src/db/queries.ts` | ALL SQL prepared statements for projects, deployments, and logs |
 
 ### Routes
 | Path | Purpose |
 |---|---|
-| `api/src/routes/deployments.ts` | POST /deployments, GET /deployments, GET /deployments/:id |
+| `api/src/routes/projects.ts` | POST /projects, GET /projects, GET /projects/:id/deployments, POST /projects/:id/redeploy |
+| `api/src/routes/deployments.ts` | GET /deployments/:id |
 | `api/src/routes/logs.ts` | GET /deployments/:id/logs — SSE endpoint |
 
 ### Pipeline
@@ -123,9 +124,9 @@
 ## Key Relationships (What Calls What)
 
 ```
-routes/deployments.ts
-  → pipeline/index.ts (fires async on POST)
-  → db/queries.ts (reads/writes deployments)
+routes/projects.ts
+  → pipeline/index.ts (fires async on create and redeploy)
+  → db/queries.ts (reads/writes projects and deployments)
 
 pipeline/index.ts
   → pipeline/clone.ts
@@ -133,6 +134,9 @@ pipeline/index.ts
   → pipeline/run.ts   → lib/docker.ts, lib/ports.ts
   → pipeline/caddy.ts
   → db/queries.ts (status updates)
+
+routes/deployments.ts
+  → db/queries.ts (reads one deployment by id)
 
 routes/logs.ts
   → lib/sse.ts (registers SSE connection)
