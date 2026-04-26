@@ -42,10 +42,10 @@
 | `frontend/src/types.ts` | Shared frontend types: Deployment, DeploymentStatus, LogLine |
 | `frontend/src/api/client.ts` | ALL fetch calls live here. Nothing scattered. |
 | `frontend/src/hooks/useLogStream.ts` | SSE EventSource hook — opens stream, appends lines to state |
-| `frontend/src/components/DeployForm.tsx` | GitHub URL input form |
+| `frontend/src/components/CreateModal.tsx` | Modal for creating a new deployment from a GitHub URL |
 | `frontend/src/components/DeployList.tsx` | All deployments, auto-polling via TanStack Query |
 | `frontend/src/components/DeployCard.tsx` | Single deployment row — status, url, image tag |
-| `frontend/src/components/LogStream.tsx` | Renders live log lines, auto-scrolls |
+| `frontend/src/components/LogPanelOverlay.tsx` | Slide-up live log panel with copy/download controls |
 | `frontend/src/routes/index.tsx` | The one page — composes all components |
 
 ---

@@ -350,6 +350,7 @@ useQuery({
 - Built the single-page route around a more polished visual system with animated panels, a clear status hierarchy, and responsive layouts for mobile and desktop
 - Wired the deployment list to TanStack Query polling and the log panel to EventSource with duplicate-line protection during reconnects
 - Rebuilt the frontend after the UI implementation to keep the app compiling cleanly
+- Follow-up on 2026-04-26: migrated the dashboard shell to the Brimble-style topbar, tabbar, create modal, deployment rows, and slide-up log overlay while preserving the existing API, polling, and SSE behavior
 
 ---
 

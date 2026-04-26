@@ -1,7 +1,7 @@
 # frontend/FRONTEND_NAV.md — Frontend Navigation Index
 
 > Everything you need to find, understand, and work within the frontend.
-> For root project navigation → see `../NAV.md`
+> For root project navigation -> see `../NAV.md`
 
 ---
 
@@ -18,28 +18,28 @@ The page does three things:
 
 ## File Map
 
-```
+```text
 frontend/
-├── FRONTEND_NAV.md            ← you are here
-├── Dockerfile                 ← builds Vite app, serves statically
-├── package.json               ← dependencies
-├── vite.config.ts             ← Vite config, dev proxy for /api
-├── index.html                 ← HTML shell, mounts #root
+├── FRONTEND_NAV.md              <- you are here
+├── Dockerfile                   <- builds Vite app, serves statically
+├── package.json                 <- dependencies
+├── vite.config.ts               <- Vite config, dev proxy for /api
+├── index.html                   <- HTML shell, mounts #root
 └── src/
-    ├── main.tsx               ← entry point
-    ├── router.tsx             ← TanStack Router definition
-    ├── types.ts               ← shared types
+    ├── main.tsx                 <- entry point
+    ├── router.tsx               <- TanStack Router definition
+    ├── types.ts                 <- shared types
     ├── api/
-    │   └── client.ts          ← ALL API calls
+    │   └── client.ts            <- ALL API calls
     ├── hooks/
-    │   └── useLogStream.ts    ← SSE hook
+    │   └── useLogStream.ts      <- SSE hook
     ├── components/
-    │   ├── DeployForm.tsx     ← submission form
-    │   ├── DeployList.tsx     ← deployments list
-    │   ├── DeployCard.tsx     ← single deployment
-    │   └── LogStream.tsx      ← log output panel
+    │   ├── CreateModal.tsx      <- new project modal
+    │   ├── DeployList.tsx       <- deployments list
+    │   ├── DeployCard.tsx       <- single deployment row
+    │   └── LogPanelOverlay.tsx  <- slide-up deployment logs
     └── routes/
-        └── index.tsx          ← the one page
+        └── index.tsx            <- the one page
 ```
 
 ---
@@ -90,7 +90,7 @@ getDeployments(): Promise<Deployment[]>
 getDeployment(id: string): Promise<Deployment>
 ```
 
-Base URL is `/api` — Caddy proxies this to the API service.
+Base URL is `/api` because Caddy proxies this to the API service.
 
 ### `src/hooks/useLogStream.ts`
 Manages an `EventSource` connection for a given `deploymentId`.
@@ -99,75 +99,99 @@ Manages an `EventSource` connection for a given `deploymentId`.
 function useLogStream(deploymentId: string | null): LogLine[]
 ```
 
-- Opens `EventSource('/api/deployments/:id/logs')` when deploymentId is set
+- Opens `EventSource('/api/deployments/:id/logs')` when `deploymentId` is set
 - Appends incoming lines to local state
-- Cleans up connection on unmount or when deploymentId changes
-- Returns array of `LogLine` objects
+- Cleans up connection on unmount or when `deploymentId` changes
+- Returns an array of `LogLine` objects
 
-### `src/components/DeployForm.tsx`
-Controlled input for a GitHub URL.
-On submit: calls `client.createDeployment(gitUrl)`, then invalidates the `['deployments']` query.
-Shows loading state while submitting.
+### `src/components/CreateModal.tsx`
+Modal overlay opened by the topbar `+ Create` button.
+
+- Collects a project name and GitHub URL
+- Calls `client.createDeployment(gitUrl)`
+- Invalidates the `['deployments']` query on success
+- Hands the new deployment id back to the route so the log panel can open
 
 ### `src/components/DeployList.tsx`
 Uses `useQuery` from TanStack Query:
+
 ```typescript
 useQuery({
   queryKey: ['deployments'],
   queryFn: client.getDeployments,
-  refetchInterval: 2000
+  refetchInterval: (query) =>
+    query.state.data?.some(isActiveDeployment) ? 2000 : false,
 })
 ```
-Renders a `DeployCard` for each deployment. Handles loading + error states.
+
+Renders a `DeployCard` for each deployment. Handles loading, error, empty, and
+search-filtered states while preserving the auto-select behavior.
 
 ### `src/components/DeployCard.tsx`
-Renders a single deployment row:
-- `git_url` — truncated if long
-- Status badge — colour coded by status value
-- `image_tag` — shown after build
-- `url` — clickable link when status is `running`
-- Click to expand/collapse `LogStream` for this deployment
+Renders a single Brimble-style deployment row:
+- truncated `git_url` with a copy shortcut
+- status line and image tag
+- pipeline/error summary text
+- relative time plus host port
+- 3-dot dropdown for visit/copy/log actions
 
 Status colours:
-- `pending` → grey
-- `building` → yellow / amber
-- `deploying` → blue
-- `running` → green
-- `failed` → red
+- `pending` -> amber spinner
+- `building` -> amber spinner
+- `deploying` -> amber spinner
+- `running` -> green
+- `failed` -> red
 
-### `src/components/LogStream.tsx`
+### `src/components/LogPanelOverlay.tsx`
 Accepts `deploymentId: string`. Uses `useLogStream(deploymentId)`.
-Renders a scrollable `<pre>` or `<div>` of log lines.
-Auto-scrolls to bottom when new lines arrive.
-Monospace font. Dark background.
+
+- Renders a fixed slide-up log panel overlay instead of an inline expander
+- Preserves the decorated-log tone detection and success/failure summary blocks
+- Auto-scrolls to the bottom when new lines arrive
+- Supports copy and download actions for the current log output
 
 ### `src/routes/index.tsx`
 The one page. Layout:
-```
-[DeployForm]
-──────────────────
+
+```text
+[Topbar]
+[Tabbar]
 [DeployList]
-  [DeployCard]
-    [LogStream] ← expands on click
-  [DeployCard]
-  ...
+[CreateModal]
+[LogPanelOverlay]
+[DeleteConfirmModal]
 ```
+
+This route owns:
+- selected deployment state
+- modal and overlay visibility
+- redeploy and visit-site actions tied to the existing query data
+- the visual-only delete confirmation flow
 
 ---
 
 ## Data Flow
 
+```text
+User opens CreateModal
+  -> CreateModal calls client.createDeployment
+  -> TanStack Query invalidates ['deployments']
+  -> DeployList refetches, shows new deployment (status: pending)
+  -> parent route opens LogPanelOverlay for the new deployment
+  -> useLogStream subscribes to SSE output
+  -> DeployList auto-refetches every 2s while active deployments exist
+  -> Tabbar can redeploy the latest git_url or visit the first running URL
 ```
-User types GitHub URL
-  → DeployForm calls client.createDeployment
-  → TanStack Query invalidates ['deployments']
-  → DeployList refetches, shows new deployment (status: pending)
-  → User clicks deployment card
-  → LogStream opens EventSource for that deploymentId
-  → Log lines stream in as build runs
-  → DeployList auto-refetches every 2s — status updates appear
-  → When status = running, URL link appears on DeployCard
-```
+
+---
+
+## Previous Structure
+
+The old inline components were replaced by:
+- `DeployForm.tsx` -> `CreateModal.tsx`
+- `LogStream.tsx` -> `LogPanelOverlay.tsx`
+
+The underlying API client, TanStack Query polling, and SSE hook stayed intact.
 
 ---
 
@@ -178,8 +202,8 @@ User types GitHub URL
 | `react` | 18 | UI |
 | `react-dom` | 18 | DOM rendering |
 | `@tanstack/react-router` | latest | Client-side routing |
-| `@tanstack/react-query` | latest | Server state, polling |
-| `vite` | latest | Build tool + dev server |
+| `@tanstack/react-query` | latest | Server state and polling |
+| `vite` | latest | Build tool and dev server |
 | `typescript` | latest | Type safety |
 | `@types/react` | latest | React types |
 | `@types/react-dom` | latest | React DOM types |

@@ -146,10 +146,10 @@ brimble-task/
 │       ├── hooks/
 │       │   └── useLogStream.ts  ← SSE EventSource hook
 │       ├── components/
-│       │   ├── DeployForm.tsx   ← git url input + submit
+│       │   ├── CreateModal.tsx  ← git url input + submit modal
 │       │   ├── DeployList.tsx   ← all deployments list
 │       │   ├── DeployCard.tsx   ← single deployment row
-│       │   └── LogStream.tsx    ← renders live log lines
+│       │   └── LogPanelOverlay.tsx ← renders live log lines
 │       └── routes/
 │           └── index.tsx        ← single page, composes all components
 │
