@@ -44,7 +44,7 @@ POST /api/deployments
 - `Hono` gives a small typed API surface and straightforward streaming support for SSE.
 - `Railpack` is the key product requirement because it turns repos into images without custom app Dockerfiles.
 - `Caddy` provides a clean reverse proxy plus a runtime admin API for dynamic route registration.
-- `SSE` is a good fit for server-to-browser log streaming because it is simpler than WebSockets and reconnects automatically.
+- `SSE` is a good fit for server-to-browser log streaming because it is more ideal than websockets since the browser/client is not sending us anything and it reconnects automatically.
 
 ## Sample App
 
@@ -62,4 +62,27 @@ To make end-to-end verification reliable, `docker compose up` now also prepares 
 
 ## Rough Time Spent
 
-About one working session for the full build-out, including API, frontend, container wiring, and end-to-end verification work.
+took two days to understand and plan out everything that was meant to be built 
+and then it took 3days to build out the logic and the ui, took that long cause of fixes, polishing the ui, and optimizations
+
+
+The Link to my brimble deploy: https://synodfrontend.brimble.app/
+
+## Feedback 
+
+Issue 1 — Deployment reported success but site never loaded
+The build logs show the deployment completed successfully — Site running at https://synodfrontend.brimble.app — but visiting the URL returns a failed/blank page. The same repository deployed without any issues on Vercel, Render, and a self-hosted version. The only warning in the logs was this:
+⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+We detected multiple lockfiles and selected the directory of /app/package-lock.json 
+as the root directory.
+Detected additional lockfiles: /app/output/synodfrontend-itchy/package-lock.json
+This warning did not fail the build — Next.js compiled successfully, TypeScript passed, all 10 static pages generated, and the build finished clean. The issue is on Brimble's serving/routing layer after the build, not in the build itself. Since three other platforms served the same repo with no problem, this points to a bug in how Brimble registers or proxies the site after a successful build.
+
+Issue 2 — Build minutes wiped by a single deployment
+The build logs show the entire deployment from queue to live took exactly 1 minute 32 seconds (21:37:05 → 21:38:37). Despite this, my entire 650 build minute balance was consumed by this single deployment and I am now completely locked out from creating new projects or redeploying. A 92-second build cannot cost 650 minutes. This is either a billing calculation bug or a quota that was never properly allocated to my account from the start.
+
+Issue 3 — No "Copy all logs" button
+The deployment log panel only allows copying one line at a time. There is no button to copy the entire log output at once. A download button exists but copy-all is missing. When debugging a failed deployment you need to share the full log with support or a teammate — copying line by line across 30+ entries is not practical. A single "Copy all" button alongside the existing download button would resolve this.
+
+Issue 4 — Session expires after ~1 hour of inactivity despite valid tokens
+The access token has a 48-hour lifetime and the refresh token is valid for 14 days, both correctly set with HttpOnly, Secure, and SameSite: Strict. Despite this, I get logged out after roughly 1 hour of inactivity. The tokens are still valid at the point of logout — the expiry is not coming from the token itself. The refresh token should be silently re-issuing a new access token in the background but it does not appear to be doing this, suggesting the frontend is either not triggering a refresh on inactivity or there is a server-side session invalidation that contradicts the token expiry values.
