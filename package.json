@@ -1,0 +1,7 @@
+{
+  "name": "brimble_task",
+  "private": true,
+  "scripts": {
+    "test": "npm test --prefix api && npm run build --prefix api && npm run build --prefix frontend"
+  }
+}

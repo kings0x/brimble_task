@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { v4 as uuidv4 } from 'uuid'
 
 import type { Queries } from '../db/queries.js'
+import { getGitUrlValidationError } from '../lib/git-url.js'
 
 interface PipelineRunner {
   runPipeline(deploymentId: string, gitUrl: string): Promise<void>
@@ -44,6 +45,12 @@ export function createDeploymentsRouter({
     }
 
     const gitUrl = body.gitUrl.trim()
+    const gitUrlError = getGitUrlValidationError(gitUrl)
+
+    if (gitUrlError) {
+      return c.json({ error: gitUrlError }, 400)
+    }
+
     const now = Date.now()
     const project = queries.createProject({
       id: uuidv4(),
